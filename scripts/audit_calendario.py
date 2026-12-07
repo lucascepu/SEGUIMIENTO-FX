@@ -91,7 +91,16 @@ while x <= b:
 # 3. cotizaciones faltantes en dias del calendario ya pasados
 for i, d in enumerate(hDates):
     if D.date.fromisoformat(d) < hoy and hS[i] == 'null':
-        errores.append(f"{d}: rueda del calendario sin cotizacion SIOPEL cargada")
+        mae_tiene_dato(d)
+        errores.append(f"{d}: rueda del calendario sin cotizacion SIOPEL cargada (MAE: {VALS.get(d)})")
+
+# 3b. ultimas 8 ruedas cargadas: comparar contra MAE plazo 000 (aviso si difiere > 1 peso)
+_cargadas = [(d, float(hS[i])) for i, d in enumerate(hDates) if hS[i] != 'null' and D.date.fromisoformat(d) < hoy][-8:]
+for d, v in _cargadas:
+    if mae_tiene_dato(d):
+        m0 = [x[2] for x in VALS.get(d, []) if x[0] == 'M' and str(x[1]) == '000']
+        if m0 and abs(m0[0] - v) > 1:
+            avisos.append(f"{d}: hS={v} difiere del cierre MAE plazo 000 ({m0[0]})")
 
 # 4. MEP/CCL
 sdm = set(dmc)
