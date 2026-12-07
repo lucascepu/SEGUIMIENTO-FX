@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+"""Carga MEP/CCL (Referencia de Ambito) de fechas pasadas faltantes, insertando en orden en hDatesMC/hMEP/hCCL.
+Uso: python3 scripts/backfill_mepccl.py 2026-12-01,2026-12-02"""
+import sys, re, json, datetime, urllib.request
+
+def ref(ind, f):
+    dmy = f.strftime("%d-%m-%Y")
+    url = f"https://mercados.ambito.com/{ind}/historico-general/{dmy}/{dmy}"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
+        rows = json.loads(urllib.request.urlopen(req, timeout=15).read())
+    except Exception as e:
+        print(f"AVISO {ind} {dmy}: {e}"); return None
+    for r in rows[1:]:
+        if len(r) >= 2 and r[0] == dmy:
+            return round(float(r[1].replace('.', '').replace(',', '.')), 2)
+    return None
+
+s = open('index.html', encoding='utf-8').read()
+def span(n):
+    m = re.search(r'var\s+' + n + r'\s*=\s*\[(.*?)\];', s, re.S); return m.start(1), m.end(1), m.group(1).split(',')
+for iso in [x.strip() for x in sys.argv[1].split(',') if x.strip()]:
+    f = datetime.date.fromisoformat(iso)
+    _, _, dts = span('hDatesMC'); dts = [x.strip().strip("'") for x in dts]
+    if iso in dts: print(f"{iso}: ya cargado"); continue
+    mep, ccl = ref("dolarrava/mep", f), ref("dolarrava/cl", f)
+    if mep is None or ccl is None: print(f"{iso}: Ambito sin Referencia publicada, se omite"); continue
+    pos = next((i for i, x in enumerate(dts) if x > iso), len(dts))
+    for n, v in (('hDatesMC', f"'{iso}'"), ('hMEP', str(mep)), ('hCCL', str(ccl))):
+        a0, a1, arr = span(n); arr.insert(pos, v); s = s[:a0] + ','.join(arr) + s[a1:]
+    print(f"{iso}: MEP {mep} CCL {ccl} (pos {pos})")
+open('index.html', 'w', encoding='utf-8').write(s)

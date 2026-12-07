@@ -1,0 +1,36 @@
+name: Backfill MEP/CCL (Ambito Referencia)
+
+on:
+  workflow_dispatch:
+    inputs:
+      fechas:
+        description: 'Fechas YYYY-MM-DD separadas por coma'
+        required: true
+
+concurrency:
+  group: auto-update-fx
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Cargar MEP/CCL
+        env:
+          FECHAS: ${{ github.event.inputs.fechas }}
+        run: python3 scripts/backfill_mepccl.py "$FECHAS"
+      - name: Commit y push
+        run: |
+          git config user.name "fx-bot[auto]"
+          git config user.email "fx-bot@seguimiento-fx.local"
+          git add index.html
+          if git diff --cached --quiet; then echo "Sin cambios"; exit 0; fi
+          git commit -m "auto: MEP/CCL backfill ${{ github.event.inputs.fechas }}"
+          git pull --rebase -q
+          git push
