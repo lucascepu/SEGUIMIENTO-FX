@@ -2,6 +2,7 @@ name: Auto-actualizar FX diario
 
 on:
   schedule:
+    - cron: '37 23 * * 1-5'   # 20:37 AR: reintento (cierre MAE + MEP/CCL de Ambito, que publica ~19:55)
     - cron: '7 18 * * 1-5'   # 18:07 UTC = 15:07 AR: pocos minutos despues del cierre (15hs), fuera de la hora en punto
   workflow_dispatch:
     inputs:

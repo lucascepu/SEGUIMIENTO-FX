@@ -33,14 +33,14 @@ if raw_fecha:
 else:
     ahora_ar = datetime.datetime.utcnow() - datetime.timedelta(hours=3)
     fecha = ahora_ar.date()
-    # GitHub puede demorar el cron horas (a veces pasa de medianoche AR). Si todavia no cerro la rueda
-    # de "hoy" (antes de las 15:30 AR) la corrida corresponde a la ultima rueda habil anterior; si no, se
+    # GitHub puede demorar el cron horas (a veces pasa de medianoche AR). Si todavia no abrio la rueda
+    # de "hoy" (antes de las 10:00 AR) la corrida corresponde a la ultima rueda habil anterior; si no, se
     # cargaria un valor viejo/provisorio en un dia que todavia no opero (paso el 24-nov-2026 a las 00:56).
-    if ahora_ar.hour * 60 + ahora_ar.minute < 15 * 60 + 30:
+    if ahora_ar.hour * 60 + ahora_ar.minute < 10 * 60:
         fecha -= datetime.timedelta(days=1)
         while not es_habil(fecha):
             fecha -= datetime.timedelta(days=1)
-        print(f"[workflow] Corrida antes del cierre ({ahora_ar:%H:%M} AR): se procesa la ultima rueda habil {fecha}.")
+        print(f"[workflow] Corrida antes de la apertura ({ahora_ar:%H:%M} AR): se procesa la ultima rueda habil {fecha}.")
 
 fecha_iso = fecha.strftime("%Y-%m-%d")
 print(f"[workflow] Fecha: {fecha_iso}")
