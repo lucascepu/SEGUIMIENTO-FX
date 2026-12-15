@@ -48,7 +48,7 @@ def get_ambito_ref(indicador, fecha):
         print(f"[auto_update_fx] AVISO: Ámbito ({indicador}) no respondió: {e}")
         return None
     for row in rows[1:]:  # rows[0] es el header ["Fecha","Referencia"]
-        if len(row) >= 2 and row[0] == dmy:
+        if len(row) >= 2 and row[0].replace('/', '-') == dmy:
             try:
                 return round(float(row[1].replace('.', '').replace(',', '.')), 2)
             except (ValueError, AttributeError):

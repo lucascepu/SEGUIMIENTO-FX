@@ -13,9 +13,21 @@ def ref(ind, f):
         print(f"AVISO {ind} {dmy}: {e}"); return None
     print(f'DEBUG {ind} {dmy}: {str(rows)[:160]}')
     for r in rows[1:]:
-        if len(r) >= 2 and r[0] == dmy:
+        if len(r) >= 2 and r[0].replace('/', '-') == dmy:
             return round(float(r[1].replace('.', '').replace(',', '.')), 2)
     return None
+
+if sys.argv[1].startswith('DUMP:'):
+    _, a, b = sys.argv[1].split(':')
+    out = {}
+    for ind, k in (('dolarrava/mep', 'mep'), ('dolarrava/cl', 'ccl')):
+        url = f"https://mercados.ambito.com/{ind}/historico-general/{a}/{b}"
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
+        rows = json.loads(urllib.request.urlopen(req, timeout=30).read())
+        out[k] = {datetime.datetime.strptime(r[0], '%d/%m/%Y').date().isoformat(): round(float(r[1].replace('.', '').replace(',', '.')), 2) for r in rows[1:]}
+    json.dump(out, open('data/ambito_ref_dump.json', 'w'), indent=0)
+    print('DUMP', {k: len(v) for k, v in out.items()})
+    sys.exit(0)
 
 if sys.argv[1].startswith('DIAG:'):
     _, a, b = sys.argv[1].split(':')
