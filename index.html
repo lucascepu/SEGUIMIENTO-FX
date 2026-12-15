@@ -621,7 +621,7 @@ window.BANDS_FEED_READY=(function(){
       <div style="font-size:10px;color:var(--txt3);margin-top:8px;line-height:1.5" id="futNota">
         Cierre ROFEX 15 dic 2026 · carga informada por usuario · Spot $1.625<br>
         REM vigente: promedio mensual; futuros: precio al vencimiento (bases temporales distintas).<br>
-        Techo a fin de mes: REM Tracker · volumen — = no informado. Días según captura.<br>Histórico sin cotizaciones de futuros entre 21-sep y 15-dic; no se interpolan.<br>
+        Techo a fin de mes: REM Tracker · volumen — = no informado. Días según captura.<br>Histórico actualizado al 15-dic-2026 (datos aportados). Pendiente 26-nov; sin interpolación. Fechas sin rueda cambiaria se conservan en el archivo fuente.<br>
         TNA = ((Futuro/Spot)−1) × 365/días · TEM = ((Futuro/Spot)^(30/días)−1)
       </div>
     </div>
@@ -1130,7 +1130,7 @@ window.BANDS_FEED_READY=(function(){
     futFocus = (futFocus===k) ? null : k;
     if(futFocus && !futHist && !futHistLoading){
       futHistLoading = true;
-      fetch('futurosHistorico.json')
+      fetch('futurosHistorico.json',{cache:'no-store'})
         .then(function(r){ return r.json(); })
         .then(function(data){ futHist=data; futHistLoading=false; renderFut(); })
         .catch(function(){ futHistLoading=false; futFocus=null; renderFut(); });
