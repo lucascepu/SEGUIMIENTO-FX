@@ -25,10 +25,13 @@
   "2025-07-09": "Independencia",
   "2025-08-15": "Puente turistico",
   "2025-10-10": "Diversidad cultural (trasladado)",
+  "2025-11-06": "Dia del Empleado Bancario (asueto cambiario)",
   "2025-11-21": "Puente turistico",
   "2025-11-24": "Soberania (trasladado)",
   "2025-12-08": "Inmaculada Concepcion",
+  "2025-12-24": "Nochebuena (asueto cambiario, sin operaciones MAE)",
   "2025-12-25": "Navidad",
+  "2025-12-31": "Fin de ano (asueto cambiario, sin operaciones MAE)",
   "2026-01-01": "Año Nuevo",
   "2026-02-16": "Carnaval",
   "2026-02-17": "Carnaval",
@@ -44,10 +47,13 @@
   "2026-07-10": "Puente turistico",
   "2026-08-17": "San Martin",
   "2026-10-12": "Diversidad cultural",
+  "2026-11-06": "Dia del Empleado Bancario (asueto cambiario)",
   "2026-11-23": "Soberania (trasladado del 20/11)",
   "2026-12-07": "Puente turistico",
   "2026-12-08": "Inmaculada Concepcion",
+  "2026-12-24": "Nochebuena (asueto cambiario, sin operaciones MAE)",
   "2026-12-25": "Navidad",
+  "2026-12-31": "Fin de ano (asueto cambiario, sin operaciones MAE)",
   "2027-01-01": "Año Nuevo",
   "2027-02-08": "Carnaval",
   "2027-02-09": "Carnaval",
@@ -60,6 +66,8 @@
   "2027-07-09": "Independencia",
   "2027-08-16": "San Martin (trasladado del 17/08)",
   "2027-10-11": "Diversidad cultural (trasladado del 12/10)",
-  "2027-12-08": "Inmaculada Concepcion"
+  "2027-12-08": "Inmaculada Concepcion",
+  "2027-12-24": "Nochebuena (asueto cambiario, sin operaciones MAE)",
+  "2027-12-31": "Fin de ano (asueto cambiario, sin operaciones MAE)"
  }
 }
