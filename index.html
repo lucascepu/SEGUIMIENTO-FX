@@ -486,13 +486,19 @@ window.BANDS_FEED_READY=(function(){
   <div style="font-size:10px;font-weight:600;color:var(--txt3);letter-spacing:.07em;text-transform:uppercase;margin-bottom:2px">
     Estimaciones REM — Dólar oficial
   </div>
-  <div style="font-size:11px;color:var(--txt3);margin-bottom:14px">A3500 BCRA: promedios mensuales cerrados + REM noviembre de 2026. Los futuros y percentiles no verificados se omiten.</div>
+  <div style="font-size:11px;color:var(--txt3);margin-bottom:14px">A3500 BCRA (real) + REM noviembre 2026 (mediana, P10–P90 y P25–P75 oficiales). Futuros ROFEX: ocultos hasta validar cotizaciones.</div>
   <div class="rem-chart-wrap" style="position:relative;width:100%;height:320px">
     <canvas id="remBandCanvas"></canvas>
   </div>
   <div style="display:flex;gap:16px;padding-left:4px;margin-top:10px;flex-wrap:wrap">
     <span style="font-size:11px;color:var(--txt2);display:flex;align-items:center;gap:6px">
       <span style="width:20px;height:2px;background:#78AEDE;display:inline-block;border-radius:1px"></span>A3500 BCRA (real)
+    </span>
+    <span style="font-size:11px;color:var(--txt2);display:flex;align-items:center;gap:6px">
+      <span style="width:14px;height:12px;background:rgba(180,180,190,.28);display:inline-block;border-radius:2px"></span>REM P10–P90
+    </span>
+    <span style="font-size:11px;color:var(--txt2);display:flex;align-items:center;gap:6px">
+      <span style="width:14px;height:12px;background:rgba(140,140,150,.42);display:inline-block;border-radius:2px"></span>REM P25–P75
     </span>
     <span style="font-size:11px;color:var(--txt2);display:flex;align-items:center;gap:6px">
       <span style="width:20px;height:2px;background:#E8914A;display:inline-block;border-radius:1px"></span>REM nov-26 (mediana)
@@ -502,7 +508,7 @@ window.BANDS_FEED_READY=(function(){
     </span>
   </div>
   <div style="font-size:10px;color:var(--txt3);margin-top:10px;line-height:1.5">
-    REM: noviembre 2026 (publicado 4-dic-2026; 45 participantes). Real: promedio mensual A3500 BCRA, solo meses cerrados. Los percentiles y futuros no actualizados no se grafican.
+    REM: noviembre 2026 (publicado 4-dic-2026; 45 participantes). Real: promedio mensual A3500 BCRA, solo meses cerrados. P10, P25, P75 y P90 del Cuadro 10.4 del BCRA. Los futuros no actualizados se omiten.
   </div>
   <details style="margin-top:14px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px">
     <summary style="cursor:pointer;padding:10px 14px;font-size:11px;font-weight:600;color:var(--txt2);letter-spacing:.02em">ⓘ Cómo interpretar el gráfico</summary>
@@ -511,11 +517,11 @@ window.BANDS_FEED_READY=(function(){
       <br><br>
       <b style="color:var(--txt)">Mediana (línea naranja)</b>: el valor del medio — mitad proyecta menos, mitad más.
       <br>
-      <b style="color:var(--txt)">P25–P75</b>: oculto hasta validar percentiles del REM noviembre.
+      <b style="color:var(--txt)">P25–P75</b>: mitad central de las respuestas del REM noviembre (banda interna).
       <br>
-      <b style="color:var(--txt)">P10–P90</b>: oculto hasta validar percentiles del REM noviembre.
+      <b style="color:var(--txt)">P10–P90</b>: 80% central de las respuestas del REM noviembre (banda externa).
       <br><br>
-      Los percentiles de noviembre aún no están incorporados.
+      Los percentiles corresponden al REM noviembre de 2026, cuadro 10.4 del informe oficial BCRA.
       <br><br>
       La curva de futuros se omite mientras no se validen cierres actualizados y fechas de los contratos.
     </div>
@@ -802,7 +808,7 @@ window.BANDS_FEED_READY=(function(){
      · Antes de 2026 se conserva la serie histórica embebida (banda previa al régimen actual, ya cerrada y fuera del feed).
      · Las fechas sin registro en el feed quedan en null: no se completan ni interpolan. */
   var BANDS=(function(){
-    var F=window.BANDS_FEED,B={ok:false,official:{},projected:{},monthly:{},lastOfficial:null,futTecho:{},futRem:{},futStatus:{},futIpc:{},fxActual:{},remCurrentFx:{},source:null,stale:false,fetchedAt:null,snapshot:null,vintage:null,implied:null};
+    var F=window.BANDS_FEED,B={ok:false,official:{},projected:{},monthly:{},lastOfficial:null,futTecho:{},futRem:{},futStatus:{},futIpc:{},fxActual:{},remCurrentFx:{},remCurrentPctl:{},source:null,stale:false,fetchedAt:null,snapshot:null,vintage:null,implied:null};
     if(!F||!F.data)return B;
     var d=F.data,MES=['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'];
     function key(ym){return MES[+ym.slice(5,7)-1]+' '+ym.slice(2,4);}
@@ -822,6 +828,7 @@ window.BANDS_FEED_READY=(function(){
     B.fxActual=d.fx_actual_a3500_monthly||{};
     var latestV=(d.rem_vintages||[]).find(function(v){return v.id===(d.assumptions||{}).vintage_used;});
     B.remCurrentFx=latestV&&latestV.monthly_fx_mean_path||{};
+    B.remCurrentPctl=latestV&&latestV.monthly_fx_percentiles||{};
     B.ok=true;B.source=F.source;B.stale=!!F.stale;B.fetchedAt=F.fetchedAt;B.snapshot=d.date_of_snapshot||null;
     B.vintage=(d.assumptions||{}).vintage_used||null;B.implied=d.implied_inflation||null;
     return B;
@@ -2262,10 +2269,11 @@ window.BANDS_FEED_READY=(function(){
       p90.push(null); p10.push(null); p75.push(null); p25.push(null); med.push(null); fut.push(null);
     }
     futMonths.forEach(function(m){
-      /* Percentiles/futuros septiembre no deben presentarse como noviembre. */
-      p90.push(null);p10.push(null);p75.push(null);p25.push(null);
+      /* Los rangos salen exclusivamente del REM vigente, nunca de percentiles antiguos. */
       var yy='20'+m.slice(-2),mm=['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'].indexOf(m.slice(0,3))+1;
-      med.push(BANDS.remCurrentFx[yy+'-'+String(mm).padStart(2,'0')]??null);
+      var ym=yy+'-'+String(mm).padStart(2,'0'),r=BANDS.remCurrentPctl[ym];
+      p90.push(r?r.p90:null);p10.push(r?r.p10:null);p75.push(r?r.p75:null);p25.push(r?r.p25:null);
+      med.push(BANDS.remCurrentFx[ym]??null);
       fut.push(null);
       techo.push(typeof FUT_TECHO!=='undefined' && FUT_TECHO[m]!=null ? FUT_TECHO[m] : null);
       siopelReal.push(null);
