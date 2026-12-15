@@ -17,6 +17,18 @@ def ref(ind, f):
             return round(float(r[1].replace('.', '').replace(',', '.')), 2)
     return None
 
+if sys.argv[1].startswith('DIAG:'):
+    _, a, b = sys.argv[1].split(':')
+    for ind in ('dolarrava/mep', 'dolarrava/cl', 'mep', 'cl'):
+        url = f"https://mercados.ambito.com/{ind}/historico-general/{a}/{b}"
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
+            rows = json.loads(urllib.request.urlopen(req, timeout=15).read())
+            print(f"DIAG {ind}: {len(rows)} filas; ult: {rows[-3:] if len(rows) > 1 else rows}; primeras: {rows[:3]}")
+        except Exception as e:
+            print(f"DIAG {ind}: error {e}")
+    sys.exit(0)
+
 s = open('index.html', encoding='utf-8').read()
 def span(n):
     m = re.search(r'var\s+' + n + r'\s*=\s*\[(.*?)\];', s, re.S); return m.start(1), m.end(1), m.group(1).split(',')
