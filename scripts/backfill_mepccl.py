@@ -19,13 +19,22 @@ def ref(ind, f):
 
 if sys.argv[1].startswith('DUMP:'):
     _, a, b = sys.argv[1].split(':')
-    out = {}
+    d0 = datetime.datetime.strptime(a, '%d-%m-%Y').date(); d1 = datetime.datetime.strptime(b, '%d-%m-%Y').date()
+    out = {'mep': {}, 'ccl': {}}
     for ind, k in (('dolarrava/mep', 'mep'), ('dolarrava/cl', 'ccl')):
-        url = f"https://mercados.ambito.com/{ind}/historico-general/{a}/{b}"
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
-        rows = json.loads(urllib.request.urlopen(req, timeout=30).read())
-        out[k] = {datetime.datetime.strptime(r[0], '%d/%m/%Y').date().isoformat(): round(float(r[1].replace('.', '').replace(',', '.')), 2) for r in rows[1:]}
-    json.dump(out, open('data/ambito_ref_dump.json', 'w'), indent=0)
+        x = d0
+        while x <= d1:
+            y = min(x + datetime.timedelta(days=60), d1)
+            url = f"https://mercados.ambito.com/{ind}/historico-general/{x.strftime('%d-%m-%Y')}/{y.strftime('%d-%m-%Y')}"
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
+                rows = json.loads(urllib.request.urlopen(req, timeout=30).read())
+                for r in rows[1:]:
+                    out[k][datetime.datetime.strptime(r[0], '%d/%m/%Y').date().isoformat()] = round(float(r[1].replace('.', '').replace(',', '.')), 2)
+            except Exception as e:
+                print(f"DUMP aviso {ind} {x}..{y}: {e}")
+            x = y + datetime.timedelta(days=1)
+    json.dump(out, open('data/ambito_ref_dump.json', 'w'), indent=0, sort_keys=True)
     print('DUMP', {k: len(v) for k, v in out.items()})
     sys.exit(0)
 
