@@ -52,6 +52,13 @@ if fecha_iso in FERIADOS:
     print(f"[workflow] Feriado ({FERIADOS[fecha_iso]}) — no se actualiza.")
     sys.exit(0)
 
+# No guardar cotizaciones intradiarias en la serie histórica de cierre.
+# Un cron adelantado o una ejecución manual sin valor no debe marcar hoy como cerrado.
+ahora_ar = datetime.datetime.utcnow() - datetime.timedelta(hours=3)
+if fecha == ahora_ar.date() and not raw_valor and ahora_ar.hour * 60 + ahora_ar.minute < 15 * 60:
+    print(f"[workflow] Rueda sin cierre ({ahora_ar:%H:%M} AR): no se persiste cotización.")
+    sys.exit(0)
+
 # ── Paso 1: valor manual o criptoya (provisorio) ─────────────────────────────
 if raw_valor:
     valor_provisorio = round(float(raw_valor), 2)
