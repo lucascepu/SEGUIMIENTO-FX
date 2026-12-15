@@ -1,6 +1,9 @@
 name: Backfill MEP/CCL (Ambito Referencia)
 
 on:
+  schedule:
+    - cron: '7 0 * * 2-6'    # 21:07 AR lunes a viernes
+    - cron: '41 11 * * 1-5'  # 08:41 AR, reintento y conciliación
   workflow_dispatch:
     inputs:
       fechas:
@@ -25,13 +28,13 @@ jobs:
         env:
           FECHAS: ${{ github.event.inputs.fechas }}
           MAE_API_KEY: ${{ secrets.MAE_API_KEY }}
-        run: python3 scripts/backfill_mepccl.py "$FECHAS"
+        run: python3 scripts/backfill_mepccl.py "${FECHAS:-RECONCILE}"
       - name: Commit y push
         run: |
           git config user.name "fx-bot[auto]"
           git config user.email "fx-bot@seguimiento-fx.local"
           git add index.html data/ambito_ref_dump.json data/mae_dump.json 2>/dev/null || git add index.html
           if git diff --cached --quiet; then echo "Sin cambios"; exit 0; fi
-          git commit -m "auto: MEP/CCL backfill ${{ github.event.inputs.fechas }}"
+          git commit -m "auto: conciliación MEP/CCL (Ámbito cierre)"
           git pull --rebase -q
           git push

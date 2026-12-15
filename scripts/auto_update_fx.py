@@ -30,60 +30,6 @@ else:
 fecha_iso = fecha.strftime("%Y-%m-%d")
 print(f"[auto_update_fx] Fecha: {fecha_iso}, fuente: {source}, force: {FORCE}")
 
-def get_ambito_ref(indicador, fecha):
-    """
-    Trae la Referencia oficial de Ámbito Financiero (mercados.ambito.com) para
-    una fecha puntual. indicador: 'dolarrava/mep' o 'dolarrava/cl'.
-    Devuelve float o None si esa fecha todavía no fue publicada (Ámbito cierra
-    y publica más tarde que el horario en que corre este workflow, así que
-    algunos días esto va a dar None y cae al fallback de criptoya).
-    """
-    dmy = fecha.strftime("%d-%m-%Y")
-    url = f"https://mercados.ambito.com/{indicador}/historico-general/{dmy}/{dmy}"
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            rows = json.loads(resp.read())
-    except Exception as e:
-        print(f"[auto_update_fx] AVISO: Ámbito ({indicador}) no respondió: {e}")
-        return None
-    for row in rows[1:]:  # rows[0] es el header ["Fecha","Referencia"]
-        if len(row) >= 2 and row[0].replace('/', '-') == dmy:
-            try:
-                return round(float(row[1].replace('.', '').replace(',', '.')), 2)
-            except (ValueError, AttributeError):
-                return None
-    return None  # Ámbito aún no publicó el cierre de esta fecha
-
-def get_ambito_live(indicador, fecha):
-    """
-    Fallback cuando historico-general todavía no tiene el cierre de "fecha":
-    trae el último valor operado de Ámbito (mismo proveedor y metodología que
-    la Referencia oficial, solo que capturado antes de que la publiquen como
-    tal). Es preferible a recalcular nosotros el precio desde bonos AL30/GD30
-    (eso fue justamente lo que generó el outlier del 28-sep con GD30 ilíquido).
-    Solo devuelve el valor si el "fecha" que informa Ámbito es la misma rueda
-    que estamos buscando (si no, es el cierre de un día anterior sin actualizar
-    y no corresponde usarlo).
-    """
-    url = f"https://mercados.ambito.com/{indicador}/variacion"
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            data_live = json.loads(resp.read())
-    except Exception as e:
-        print(f"[auto_update_fx] AVISO: Ámbito live ({indicador}) no respondió: {e}")
-        return None
-    dmy = fecha.strftime("%d/%m/%Y")
-    fecha_reportada = str(data_live.get("fecha", ""))
-    if not fecha_reportada.startswith(dmy):
-        print(f"[auto_update_fx] AVISO: Ámbito live ({indicador}) todavía en la rueda anterior ({fecha_reportada}), no corresponde a {dmy}")
-        return None
-    try:
-        return round(float(str(data_live["valor"]).replace('.', '').replace(',', '.')), 2)
-    except (KeyError, ValueError, AttributeError):
-        return None
-
 # ── Obtener precio ────────────────────────────────────────────────────────────
 if source == 'mae':
     api_key = os.environ.get("MAE_API_KEY", "")
@@ -135,15 +81,6 @@ if source == 'mae':
             print(f"[diag] no se pudo resumir la respuesta de MAE: {e}")
         print("ERROR: UST$T no encontrado en MAE"); sys.exit(1)
     print(f"[auto_update_fx] TC MAE: {siopel}")
-    # MAE no trae MEP/CCL: se completan con la Referencia de Ambito de esa fecha, si ya fue publicada.
-    mep_val = get_ambito_ref("dolarrava/mep", fecha)
-    ccl_val = get_ambito_ref("dolarrava/cl", fecha)
-    if mep_val is None or ccl_val is None:
-        print(f"[auto_update_fx] AVISO: Ambito sin Referencia MEP/CCL de {fecha_iso}, se omite")
-        mep_val = ccl_val = None
-    else:
-        print(f"[auto_update_fx] MEP/CCL Ambito (Referencia): {mep_val} / {ccl_val}")
-
 else:  # criptoya
     print(f"[auto_update_fx] Llamando criptoya...")
     try:
@@ -161,70 +98,7 @@ else:  # criptoya
     siopel = round(float(m["price"] if isinstance(m, dict) else m), 2)
     print(f"[auto_update_fx] TC criptoya: {siopel}")
 
-    # MEP/CCL en criptoya NO son un precio simple como mayorista -- vienen anidados
-    # por bono (al30, gd30, letras, bpo27) y plazo de liquidacion (ci, 24hs), cada uno
-    # con su propio price/variation/timestamp. AL30 es el bono mas liquido y siempre
-    # se usa como base. GD30 solo se promedia con AL30 cuando su timestamp esta
-    # fresco (a menos de 2hs del de AL30) -- si GD30 no opero hace dias/semanas
-    # (timestamp viejo), promediarlo a ciegas ensuciaria el dato en vez de mejorarlo,
-    # asi que en ese caso se usa unicamente AL30.
-    def get_bond_quote(obj, bond, term):
-        if not isinstance(obj, dict): return None
-        b = obj.get(bond)
-        if not isinstance(b, dict): return None
-        t = b.get(term)
-        if isinstance(t, dict) and t.get("price") and t.get("timestamp"):
-            try:
-                return (float(t["price"]), float(t["timestamp"]))
-            except (TypeError, ValueError):
-                return None
-        return None
-
-    def extract_bond_price(obj):
-        al30 = get_bond_quote(obj, "al30", "ci") or get_bond_quote(obj, "al30", "24hs")
-        if not al30:
-            gd30_only = get_bond_quote(obj, "gd30", "ci") or get_bond_quote(obj, "gd30", "24hs")
-            return round(gd30_only[0], 2) if gd30_only else None
-        al30_price, al30_ts = al30
-        gd30 = get_bond_quote(obj, "gd30", "ci") or get_bond_quote(obj, "gd30", "24hs")
-        if gd30:
-            gd30_price, gd30_ts = gd30
-            if abs(al30_ts - gd30_ts) <= 7200:  # 2 horas -- GD30 fresco, promediar
-                return round((al30_price + gd30_price) / 2, 2)
-        return round(al30_price, 2)  # GD30 stale o ausente -- solo AL30
-
-    # Orden de fuentes para MEP/CCL, de mejor a peor:
-    #  1) Ámbito historico-general: el cierre de Referencia oficial ya publicado.
-    #  2) Ámbito /variacion (último valor operado de la misma rueda): mismo
-    #     proveedor y metodología que el cierre oficial, solo que capturado
-    #     antes de que Ámbito lo publique como Referencia -- mucho más fiel
-    #     que recalcular nosotros el precio desde bonos.
-    #  3) Precio de bonos AL30/GD30 de criptoya: último recurso si Ámbito no
-    #     responde. Puede desalinearse del cierre real cuando GD30 opera poco
-    #     ese día (fue la causa del outlier de CCL del 28-sep-2026); si se usa
-    #     este nivel, corregir a mano cuando Ámbito publique el cierre real.
-    mep_val = get_ambito_ref("dolarrava/mep", fecha)
-    ccl_val = get_ambito_ref("dolarrava/cl", fecha)
-    if mep_val is not None and ccl_val is not None:
-        print(f"[auto_update_fx] MEP Ámbito (cierre): {mep_val}, CCL Ámbito (cierre): {ccl_val}")
-    else:
-        print(f"[auto_update_fx] AVISO: Ámbito sin cierre de {fecha_iso} todavía, pruebo Ámbito en vivo")
-        if mep_val is None:
-            mep_val = get_ambito_live("dolarrava/mep", fecha)
-        if ccl_val is None:
-            ccl_val = get_ambito_live("dolarrava/cl", fecha)
-        if mep_val is not None and ccl_val is not None:
-            print(f"[auto_update_fx] MEP Ámbito (en vivo): {mep_val}, CCL Ámbito (en vivo): {ccl_val}")
-        else:
-            print(f"[auto_update_fx] AVISO: Ámbito no disponible, uso fallback criptoya (bonos AL30/GD30)")
-            try:
-                mep_fb = extract_bond_price(data.get("mep"))
-                ccl_fb = extract_bond_price(data.get("ccl"))
-                mep_val = mep_val if mep_val is not None else mep_fb
-                ccl_val = ccl_val if ccl_val is not None else ccl_fb
-                print(f"[auto_update_fx] MEP criptoya (fallback): {mep_val}, CCL criptoya (fallback): {ccl_val}")
-            except Exception as e:
-                print(f"[auto_update_fx] AVISO: no se pudo leer MEP/CCL de ningún lado ({e}), se omiten hoy")
+    # MEP/CCL se concilian por separado con cierres de referencia de Ámbito.
 
 # ── Validar ───────────────────────────────────────────────────────────────────
 if not (1000 < siopel < 5000):
@@ -232,8 +106,6 @@ if not (1000 < siopel < 5000):
 
 # ── Ejecutar update ───────────────────────────────────────────────────────────
 cmd = [sys.executable, "update_fx_diario.py", str(siopel), fecha_iso]
-if mep_val is not None and ccl_val is not None:
-    cmd += ["--mep", str(mep_val), "--ccl", str(ccl_val)]
 if FORCE:
     cmd.append('--force')
 cmd.append('--insertar-dia')  # si la rueda no esta en el calendario y no es feriado, la agrega

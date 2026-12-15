@@ -14,7 +14,10 @@ def ref(ind, f):
     print(f'DEBUG {ind} {dmy}: {str(rows)[:160]}')
     for r in rows[1:]:
         if len(r) >= 2 and r[0].replace('/', '-') == dmy:
-            return round(float(r[1].replace('.', '').replace(',', '.')), 2)
+            try:
+                return round(float(r[1].replace('.', '').replace(',', '.')), 2)
+            except (ValueError, TypeError, AttributeError):
+                return None
     return None
 
 if sys.argv[1].startswith('MAE:'):
@@ -74,17 +77,63 @@ if sys.argv[1].startswith('DIAG:'):
             print(f"DIAG {ind}: error {e}")
     sys.exit(0)
 
+# Modo automático: conciliar cierres de ruedas recientes independientemente de SIOPEL.
+# No consultar precios en vivo ni completar con otras fuentes.
+from zoneinfo import ZoneInfo
+import math
+now = datetime.datetime.now(ZoneInfo("America/Argentina/Buenos_Aires"))
+today = now.date()
+fer = json.load(open('data/feriados-ar.json', encoding='utf-8'))['feriados']
+automatic = sys.argv[1] == 'RECONCILE'
+if automatic:
+    dates = []
+    day = today
+    while len(dates) < 5:
+        if day.weekday() < 5 and day.isoformat() not in fer and (day < today or now.hour >= 20):
+            dates.append(day.isoformat())
+        day -= datetime.timedelta(days=1)
+    dates.sort()
+else:
+    dates = sorted(set(x.strip() for x in sys.argv[1].split(',') if x.strip()))
+
 s = open('index.html', encoding='utf-8').read()
 def span(n):
-    m = re.search(r'var\s+' + n + r'\s*=\s*\[(.*?)\];', s, re.S); return m.start(1), m.end(1), m.group(1).split(',')
-for iso in [x.strip() for x in sys.argv[1].split(',') if x.strip()]:
+    m = re.search(r'var\s+' + n + r'\s*=\s*\[(.*?)\];', s, re.S)
+    if not m:
+        raise ValueError('Serie inexistente: ' + n)
+    return m.start(1), m.end(1), m.group(1).split(',')
+
+names = ('hDatesMC', 'hMEP', 'hCCL')
+original = [span(n)[2] for n in names]
+dts = [x.strip().strip("'") for x in original[0]]
+if len(set(map(len, original))) != 1 or dts != sorted(set(dts)):
+    raise ValueError('Series MEP/CCL desalineadas o fechas duplicadas')
+records = dict(zip(dts, zip(original[1], original[2])))
+changed = 0
+pending = []
+for iso in dates:
     f = datetime.date.fromisoformat(iso)
-    _, _, dts = span('hDatesMC'); dts = [x.strip().strip("'") for x in dts]
-    if iso in dts: print(f"{iso}: ya cargado"); continue
+    if f > today or (f == today and now.hour < 20) or f.weekday() >= 5 or iso in fer:
+        print(f"{iso}: fuera de ventana de cierre, se omite")
+        continue
     mep, ccl = ref("dolarrava/mep", f), ref("dolarrava/cl", f)
-    if mep is None or ccl is None: print(f"{iso}: Ambito sin Referencia publicada, se omite"); continue
-    pos = next((i for i, x in enumerate(dts) if x > iso), len(dts))
-    for n, v in (('hDatesMC', f"'{iso}'"), ('hMEP', str(mep)), ('hCCL', str(ccl))):
-        a0, a1, arr = span(n); arr.insert(pos, v); s = s[:a0] + ','.join(arr) + s[a1:]
-    print(f"{iso}: MEP {mep} CCL {ccl} (pos {pos})")
-open('index.html', 'w', encoding='utf-8').write(s)
+    if not all(isinstance(v, (float, int)) and math.isfinite(v) and v > 0 for v in (mep, ccl)):
+        print(f"{iso}: sin ambas referencias publicadas; se conserva el histórico")
+        pending.append(iso)
+        continue
+    old = records.get(iso)
+    new = (str(mep), str(ccl))
+    if old is None or any(float(x) != float(y) for x, y in zip(old, new)):
+        records[iso] = new
+        changed += 1
+        print(f"{iso}: {old} -> MEP {mep} CCL {ccl} (Ámbito cierre)")
+    else:
+        print(f"{iso}: cierre conciliado sin diferencias")
+
+if changed:
+    keys = sorted(records)
+    for n, vals in zip(names, ([repr(k) for k in keys], [records[k][0] for k in keys], [records[k][1] for k in keys])):
+        a0, a1, _ = span(n)
+        s = s[:a0] + ','.join(vals) + s[a1:]
+    open('index.html', 'w', encoding='utf-8').write(s)
+print(f"Conciliación MEP/CCL: {changed} modificados; pendientes: {', '.join(pending) or 'ninguno'}")

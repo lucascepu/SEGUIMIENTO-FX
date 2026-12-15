@@ -104,7 +104,7 @@ for d, v in _cargadas:
 
 # 4. MEP/CCL
 sdm = set(dmc)
-cargados = [d for i, d in enumerate(hDates) if hS[i] != 'null' and d >= dmc[0]]
+cargados = [d for i, d in enumerate(hDates) if hS[i] != 'null' and d >= dmc[0] and D.date.fromisoformat(d) < hoy]
 faltan = [d for d in cargados if d not in sdm]
 recientes = cargados[-15:]
 for d in faltan:
