@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Carga MEP/CCL (Referencia de Ambito) de fechas pasadas faltantes, insertando en orden en hDatesMC/hMEP/hCCL.
 Uso: python3 scripts/backfill_mepccl.py 2026-12-01,2026-12-02"""
-import sys, re, json, datetime, urllib.request
+import sys, re, json, datetime, urllib.request, urllib.parse
 
 def ref(ind, f):
     dmy = f.strftime("%d-%m-%Y")
@@ -16,6 +16,30 @@ def ref(ind, f):
         if len(r) >= 2 and r[0].replace('/', '-') == dmy:
             return round(float(r[1].replace('.', '').replace(',', '.')), 2)
     return None
+
+if sys.argv[1].startswith('MAE:'):
+    import os
+    _, a, b = sys.argv[1].split(':')
+    d0 = datetime.date.fromisoformat(a); d1 = datetime.date.fromisoformat(b)
+    out = {}
+    x = d0
+    while x <= d1:
+        y = min(x + datetime.timedelta(days=30), d1)
+        payload = json.dumps({"fechaDesde": x.isoformat(), "fechaHasta": y.isoformat()})
+        url = "https://api.marketdata.mae.com.ar/api/mercado/titulo/historicoforex?oTitulo=" + urllib.parse.quote(payload)
+        try:
+            data = json.loads(urllib.request.urlopen(urllib.request.Request(url, headers={"x-api-key": os.environ["MAE_API_KEY"]}), timeout=60).read())
+            for dia in data if isinstance(data, list) else []:
+                f = str(dia.get('fecha', dia.get('fechaConcertacion', '')))[:10]
+                for d in dia.get('details', []):
+                    if d.get('ticker') == 'UST$T' and d.get('precioCierre') and d.get('codigoSegmento') == 'M':
+                        out.setdefault(f, {})[str(d.get('plazo', d.get('codigoPlazo')))] = d['precioCierre']
+        except Exception as e:
+            print(f"MAE aviso {x}..{y}: {e}")
+        x = y + datetime.timedelta(days=1)
+    json.dump(out, open('data/mae_dump.json', 'w'), indent=0, sort_keys=True)
+    print('MAE dias', len(out), list(out.items())[:2])
+    sys.exit(0)
 
 if sys.argv[1].startswith('DUMP:'):
     _, a, b = sys.argv[1].split(':')
