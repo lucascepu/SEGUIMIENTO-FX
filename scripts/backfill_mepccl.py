@@ -11,6 +11,7 @@ def ref(ind, f):
         rows = json.loads(urllib.request.urlopen(req, timeout=15).read())
     except Exception as e:
         print(f"AVISO {ind} {dmy}: {e}"); return None
+    print(f'DEBUG {ind} {dmy}: {str(rows)[:160]}')
     for r in rows[1:]:
         if len(r) >= 2 and r[0] == dmy:
             return round(float(r[1].replace('.', '').replace(',', '.')), 2)

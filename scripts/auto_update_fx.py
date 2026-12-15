@@ -135,7 +135,14 @@ if source == 'mae':
             print(f"[diag] no se pudo resumir la respuesta de MAE: {e}")
         print("ERROR: UST$T no encontrado en MAE"); sys.exit(1)
     print(f"[auto_update_fx] TC MAE: {siopel}")
-    mep_val = None; ccl_val = None  # MAE no trae MEP/CCL, se omiten en este camino
+    # MAE no trae MEP/CCL: se completan con la Referencia de Ambito de esa fecha, si ya fue publicada.
+    mep_val = get_ambito_ref("dolarrava/mep", fecha)
+    ccl_val = get_ambito_ref("dolarrava/cl", fecha)
+    if mep_val is None or ccl_val is None:
+        print(f"[auto_update_fx] AVISO: Ambito sin Referencia MEP/CCL de {fecha_iso}, se omite")
+        mep_val = ccl_val = None
+    else:
+        print(f"[auto_update_fx] MEP/CCL Ambito (Referencia): {mep_val} / {ccl_val}")
 
 else:  # criptoya
     print(f"[auto_update_fx] Llamando criptoya...")
