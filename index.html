@@ -488,6 +488,12 @@ window.BANDS_FEED_READY=(function(){
   </div>
   <div style="font-size:11px;color:var(--txt3);margin-bottom:14px">A3500 BCRA (real) + REM noviembre 2026 (mediana, P10–P90 y P25–P75 oficiales). Futuros ROFEX: ocultos hasta validar cotizaciones.</div>
   <div class="rem-chart-wrap" style="position:relative;width:100%;height:320px">
+    <label id="remTechoWrap" class="techo-toggle-fixed" onclick="toggleRemTecho()" style="display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;">
+      <span id="remTechoLabel" style="font-size:9px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--txt3);transition:color .15s">Techo BCRA</span>
+      <span id="remTechoTrack" style="position:relative;width:32px;height:17px;border-radius:9px;background:var(--bg-card);border:1px solid var(--border);transition:background .18s,border-color .18s;flex-shrink:0">
+        <span id="remTechoThumb" style="position:absolute;top:1px;left:1px;width:13px;height:13px;border-radius:50%;background:var(--txt3);transition:left .18s,background .18s"></span>
+      </span>
+    </label>
     <canvas id="remBandCanvas"></canvas>
   </div>
   <div style="display:flex;gap:16px;padding-left:4px;margin-top:10px;flex-wrap:wrap">
@@ -503,7 +509,7 @@ window.BANDS_FEED_READY=(function(){
     <span style="font-size:11px;color:var(--txt2);display:flex;align-items:center;gap:6px">
       <span style="width:20px;height:2px;background:#E8914A;display:inline-block;border-radius:1px"></span>REM nov-26 (mediana)
     </span>
-    <span style="font-size:11px;color:var(--txt2);display:flex;align-items:center;gap:6px">
+    <span id="remTechoLeg" style="font-size:11px;color:var(--txt2);display:none;align-items:center;gap:6px">
       <span style="width:20px;height:2px;background:repeating-linear-gradient(90deg,rgba(245,195,107,.6) 0,rgba(245,195,107,.6) 6px,transparent 6px,transparent 9px);display:inline-block"></span>Techo BCRA
     </span>
   </div>
@@ -2244,6 +2250,23 @@ window.BANDS_FEED_READY=(function(){
   };
 
   var remBandChart = null;
+  var remShowTecho = false; /* toggle "Techo BCRA" en PROYECCION -- apagado por defecto, igual que SIOPEL y MEP/CCL */
+  window.toggleRemTecho = function(){
+    remShowTecho = !remShowTecho;
+    var lbl=document.getElementById('remTechoLabel'), track=document.getElementById('remTechoTrack'),
+        thumb=document.getElementById('remTechoThumb'), leg=document.getElementById('remTechoLeg');
+    if(lbl) lbl.style.color = remShowTecho ? 'var(--amber)' : 'var(--txt3)';
+    if(track){
+      track.style.background = remShowTecho ? 'rgba(245,195,107,.28)' : 'var(--bg-card)';
+      track.style.borderColor = remShowTecho ? 'var(--amber)' : 'var(--border)';
+    }
+    if(thumb){
+      thumb.style.left = remShowTecho ? '16px' : '1px';
+      thumb.style.background = remShowTecho ? 'var(--amber)' : 'var(--txt3)';
+    }
+    if(leg) leg.style.display = remShowTecho ? 'flex' : 'none';
+    renderRemBandChart();
+  };
   function renderRemBandChart(){
     var canvas = document.getElementById('remBandCanvas');
     if(!canvas) return;
@@ -2303,10 +2326,10 @@ window.BANDS_FEED_READY=(function(){
            pointBackgroundColor:'#3fb98f', pointBorderColor:'#3fb98f', fill:false, tension:.15, spanGaps:false},
           {label:'Techo BCRA', data:techo, borderColor:'rgba(245,195,107,.6)', borderWidth:1.5, borderDash:[6,3],
            pointRadius:0, fill:false, tension:.15, spanGaps:false}
-        ]
+        ].filter(function(d){ return remShowTecho || d.label!=='Techo BCRA'; })
       },
       options:{
-        responsive:true, maintainAspectRatio:false, animation:{duration:0},
+        responsive:true, maintainAspectRatio:false, animation:{duration:0}, layout:{padding:{top:24}},
         interaction:{mode:'index', intersect:false},
         plugins:{
           legend:{display:false},
