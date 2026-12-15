@@ -486,13 +486,13 @@ window.BANDS_FEED_READY=(function(){
   <div style="font-size:10px;font-weight:600;color:var(--txt3);letter-spacing:.07em;text-transform:uppercase;margin-bottom:2px">
     Estimaciones REM — Dólar oficial
   </div>
-  <div style="font-size:11px;color:var(--txt3);margin-bottom:14px">SIOPEL real (últimos meses) + proyección REM BCRA a 1 año, con curva de futuros ROFEX como referencia de mercado</div>
+  <div style="font-size:11px;color:var(--txt3);margin-bottom:14px">A3500 BCRA: promedios mensuales cerrados + REM noviembre de 2026. Los futuros y percentiles no verificados se omiten.</div>
   <div class="rem-chart-wrap" style="position:relative;width:100%;height:320px">
     <canvas id="remBandCanvas"></canvas>
   </div>
   <div style="display:flex;gap:16px;padding-left:4px;margin-top:10px;flex-wrap:wrap">
     <span style="font-size:11px;color:var(--txt2);display:flex;align-items:center;gap:6px">
-      <span style="width:20px;height:2px;background:#78AEDE;display:inline-block;border-radius:1px"></span>SIOPEL (real)
+      <span style="width:20px;height:2px;background:#78AEDE;display:inline-block;border-radius:1px"></span>A3500 (real)
     </span>
     <span style="font-size:11px;color:var(--txt2);display:flex;align-items:center;gap:6px">
       <span style="width:14px;height:14px;display:inline-block;border-radius:2px;background:rgba(180,180,190,.28)"></span>Rango REM P10–P90
@@ -511,22 +511,22 @@ window.BANDS_FEED_READY=(function(){
     </span>
   </div>
   <div style="font-size:10px;color:var(--txt3);margin-top:10px;line-height:1.5">
-    REM: Relevamiento de Expectativas de Mercado, BCRA — septiembre 2026 (publ. 6-oct-2026), 44 participantes, TC nominal promedio mensual días hábiles. Futuros: cierre ROFEX del contrato de cada mes, usado como referencia de mercado ("breakeven").
+    REM: noviembre 2026 (publicado 4-dic-2026; 45 participantes). Real: promedio mensual A3500 BCRA, solo meses cerrados. Los percentiles y futuros no actualizados no se grafican.
   </div>
   <details style="margin-top:14px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px">
     <summary style="cursor:pointer;padding:10px 14px;font-size:11px;font-weight:600;color:var(--txt2);letter-spacing:.02em">ⓘ Cómo interpretar el gráfico</summary>
     <div style="font-size:11px;color:var(--txt2);line-height:1.6;padding:0 14px 12px 14px">
-      El REM le pregunta a 47 participantes del mercado (bancos, consultoras, fondos) cuánto creen que va a valer el dólar oficial en cada mes. Los percentiles ordenan esas respuestas de menor a mayor:
+      El REM noviembre de 2026 relevó 45 participantes del mercado (bancos, consultoras, fondos) cuánto creen que va a valer el dólar oficial en cada mes. Los percentiles ordenan esas respuestas de menor a mayor:
       <br><br>
       <b style="color:var(--txt)">Mediana (línea naranja)</b>: el valor del medio — mitad proyecta menos, mitad más.
       <br>
-      <b style="color:var(--txt)">P25–P75 (banda oscura)</b>: el 50% central de las respuestas, sin los extremos — donde está la mayoría del consenso.
+      <b style="color:var(--txt)">P25–P75</b>: oculto hasta validar percentiles del REM noviembre.
       <br>
-      <b style="color:var(--txt)">P10–P90 (banda clara)</b>: el 80% central — deja afuera solo al 10% más pesimista y al 10% más optimista.
+      <b style="color:var(--txt)">P10–P90</b>: oculto hasta validar percentiles del REM noviembre.
       <br><br>
-      Cuanto más angosta la banda, más de acuerdo está el mercado. Si se va ensanchando mes a mes, significa que la incertidumbre crece cuanto más lejos se proyecta.
+      Los percentiles de noviembre aún no están incorporados.
       <br><br>
-      La curva de futuros (línea verde) refleja precios implícitos de mercado —incorpora tasas, carry, cobertura y posicionamiento, no solo expectativa de tipo de cambio— y permite compararla contra el consenso REM para ver si el mercado de futuros está más optimista, más pesimista, o alineado con los analistas.
+      La curva de futuros se omite mientras no se validen cierres actualizados y fechas de los contratos.
     </div>
   </details>
 </div>
@@ -696,7 +696,7 @@ window.BANDS_FEED_READY=(function(){
 <p class="footnote" id="footerNote">
 
   SIOPEL: datos reales abr 2025–<span id="footerFecha">13 jul 2026</span>. Bandas BCRA: fuente única REM Tracker (bandas-bcra.json) — oficiales (Excel BCRA, regla IPC INDEC T-2) y proyectadas con IPC REM; las proyecciones no están confirmadas por el BCRA.
-  Brecha = (techo − SIOPEL) / SIOPEL. Proyecciones: REM BCRA (septiembre-2026).
+  Brecha = (techo − SIOPEL) / SIOPEL. Proyecciones: REM BCRA (noviembre-2026).
 </p>
 <div class="glosario">
   <div class="glosario-title" onclick="toggleGlosario()" 
@@ -811,7 +811,7 @@ window.BANDS_FEED_READY=(function(){
      · Antes de 2026 se conserva la serie histórica embebida (banda previa al régimen actual, ya cerrada y fuera del feed).
      · Las fechas sin registro en el feed quedan en null: no se completan ni interpolan. */
   var BANDS=(function(){
-    var F=window.BANDS_FEED,B={ok:false,official:{},projected:{},monthly:{},lastOfficial:null,futTecho:{},futRem:{},futStatus:{},futIpc:{},source:null,stale:false,fetchedAt:null,snapshot:null,vintage:null,implied:null};
+    var F=window.BANDS_FEED,B={ok:false,official:{},projected:{},monthly:{},lastOfficial:null,futTecho:{},futRem:{},futStatus:{},futIpc:{},fxActual:{},remCurrentFx:{},source:null,stale:false,fetchedAt:null,snapshot:null,vintage:null,implied:null};
     if(!F||!F.data)return B;
     var d=F.data,MES=['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'];
     function key(ym){return MES[+ym.slice(5,7)-1]+' '+ym.slice(2,4);}
@@ -828,6 +828,9 @@ window.BANDS_FEED_READY=(function(){
       var p=v.monthly_fx_mean_path||{};
       Object.keys(p).forEach(function(ym){var k=key(ym);if(ym>='2026-06'&&B.monthly[ym]&&B.futRem[k]==null)B.futRem[k]=p[ym];});
     });
+    B.fxActual=d.fx_actual_a3500_monthly||{};
+    var latestV=(d.rem_vintages||[]).find(function(v){return v.id===(d.assumptions||{}).vintage_used;});
+    B.remCurrentFx=latestV&&latestV.monthly_fx_mean_path||{};
     B.ok=true;B.source=F.source;B.stale=!!F.stale;B.fetchedAt=F.fetchedAt;B.snapshot=d.date_of_snapshot||null;
     B.vintage=(d.assumptions||{}).vintage_used||null;B.implied=d.implied_inflation||null;
     return B;
@@ -2247,54 +2250,32 @@ window.BANDS_FEED_READY=(function(){
     var canvas = document.getElementById('remBandCanvas');
     if(!canvas) return;
 
-    /* ── Meses futuros: todos los que tengamos en FUT_REM / FUT_DEFAULT (hoy: SEP26-AGO27) ── */
-    var futMonths = ['SEP 26','OCT 26','NOV 26','DIC 26','ENE 27','FEB 27','MAR 27','ABR 27','MAY 27','JUN 27','JUL 27','AGO 27']
-      .filter(function(m){ return typeof FUT_REM!=='undefined' && FUT_REM[m]!=null; });
+    /* Medianas del último REM solamente: horizontes anteriores quedan en histórico. */
+    var futMonths=Object.keys(BANDS.remCurrentFx||{}).filter(function(ym){return ym>='2026-12';})
+      .sort().map(function(ym){return ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'][+ym.slice(5,7)-1]+' '+ym.slice(2,4);});
 
-    /* ── Meses pasados reales: ultimos 6 cierres de mes de SIOPEL ── */
-    var realAgg = monthlyAgg(hS); /* {labels, vals, idxs} -- cierre real de cada mes calendario (el
-       mes en curso incluye el ULTIMO dato real disponible, no necesariamente fin de mes) */
-    /* monthlyAgg devuelve labels en MAYUSCULA ('SEP 26'); normalizar a formato Titulo ('Sep 26')
-       para que coincida con el formato de futMonths y la deteccion de mes duplicado funcione */
-    var realLabels = realAgg.labels.map(function(l){
-      var p=l.split(' '); return p[0].charAt(0)+p[0].slice(1).toLowerCase()+' '+p[1];
-    });
-    var realVals = realAgg.vals.slice();
-    var realIdxs = realAgg.idxs.slice();
-    /* Si el mes en curso (ultimo real, ej. "Sep 26") coincide con el primer mes
-       proyectado (FUT_REM/FUT_DEFAULT/FUT_TECHO arrancan tambien en "SEP 26"),
-       ANTES se descartaba el punto real para evitar una etiqueta de mes
-       duplicada en el eje X -- eso borraba silenciosamente el dato real del mes
-       en curso (ej. los 25 dias reales de septiembre), dejando la sensacion de
-       que ese mes ya era "proyeccion" cuando en realidad hay datos reales.
-       Ahora se mantiene el punto real y, en cambio, se saca ESE mes de la
-       serie proyectada (ver mas abajo), para no duplicar ni perder informacion. */
-    var curRealMonthFmt = realLabels.length ? realLabels[realLabels.length-1] : null;
-    /* Se sacan de la serie proyectada TODOS los meses que ya figuran como reales (no solo el
-       primero): al pasar a octubre, "SEP 26" ya es real y ademas "OCT 26" es el mes en curso. */
-    futMonths = futMonths.filter(function(m){
-      var p=m.split(' '), fmt=p[0].charAt(0)+p[0].slice(1).toLowerCase()+' '+p[1];
-      return realLabels.indexOf(fmt)<0;
-    });
-    var PAST_N = 6;
-    if(realLabels.length > PAST_N){ realLabels = realLabels.slice(-PAST_N); realVals = realVals.slice(-PAST_N); realIdxs = realIdxs.slice(-PAST_N); }
-
+    /* Reales A3500 mensual cerrado; NO confundir diciembre parcial con observación definitiva. */
+    var recent=Object.keys(BANDS.fxActual||{}).filter(function(ym){return ym>='2026-01'&&ym<'2026-12'&&Number.isFinite(BANDS.fxActual[ym].value);}).sort().slice(-6);
+    var monthNames=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+    var realLabels=recent.map(function(ym){return monthNames[+ym.slice(5,7)-1]+' '+ym.slice(2,4);});
+    var realVals=recent.map(function(ym){return BANDS.fxActual[ym].value;});
+    var nPast=realLabels.length;
     var months = realLabels.concat(futMonths.map(function(m){
       var p=m.split(' '); return p[0].charAt(0)+p[0].slice(1).toLowerCase()+' '+p[1]; /* 'SEP 26' -> 'Sep 26' para que coincida con el formato de realLabels */
     }));
 
-    var nPast = realLabels.length;
     var p90=[],p10=[],p75=[],p25=[],med=[],fut=[],siopelReal=[],techo=[];
     for(var i=0;i<nPast;i++){
       siopelReal.push(realVals[i]);
-      techo.push(typeof hT!=='undefined' && realIdxs[i]!=null ? hT[realIdxs[i]] : null);
+      techo.push(BANDS.monthly[recent[i]]?BANDS.monthly[recent[i]].techo:null);
       p90.push(null); p10.push(null); p75.push(null); p25.push(null); med.push(null); fut.push(null);
     }
     futMonths.forEach(function(m){
-      var r = REM_PCTL[m];
-      p90.push(r?r.p90:null); p10.push(r?r.p10:null); p75.push(r?r.p75:null); p25.push(r?r.p25:null);
-      med.push(FUT_REM[m]!=null?FUT_REM[m]:null);
-      fut.push(typeof FUT_DEFAULT!=='undefined' && FUT_DEFAULT[m]!=null ? FUT_DEFAULT[m] : null);
+      /* Percentiles/futuros septiembre no deben presentarse como noviembre. */
+      p90.push(null);p10.push(null);p75.push(null);p25.push(null);
+      var yy='20'+m.slice(-2),mm=['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'].indexOf(m.slice(0,3))+1;
+      med.push(BANDS.remCurrentFx[yy+'-'+String(mm).padStart(2,'0')]??null);
+      fut.push(null);
       techo.push(typeof FUT_TECHO!=='undefined' && FUT_TECHO[m]!=null ? FUT_TECHO[m] : null);
       siopelReal.push(null);
     });
@@ -2315,7 +2296,7 @@ window.BANDS_FEED_READY=(function(){
           {label:'Rango P10–P90', data:p10, borderColor:'transparent', backgroundColor:'rgba(180,180,190,.28)', pointRadius:0, fill:'-1', tension:.2},
           {label:'P75', data:p75, borderColor:'transparent', backgroundColor:'transparent', pointRadius:0, fill:false, tension:.2},
           {label:'Rango P25–P75', data:p25, borderColor:'transparent', backgroundColor:'rgba(140,140,150,.42)', pointRadius:0, fill:'-1', tension:.2},
-          {label:'SIOPEL (real, cierre de mes)', data:siopelReal, borderColor:'#78AEDE', borderWidth:2.5,
+          {label:'A3500 BCRA (promedio mensual cerrado)', data:siopelReal, borderColor:'#78AEDE', borderWidth:2.5,
            pointRadius:4, pointBackgroundColor:'#78AEDE', fill:false, tension:.15, spanGaps:false},
           {label:'REM (mediana)', data:med, borderColor:'#E8914A', borderWidth:2, pointRadius:3,
            pointBackgroundColor:'#E8914A', fill:false, tension:.15, spanGaps:false},
