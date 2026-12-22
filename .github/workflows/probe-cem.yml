@@ -1,0 +1,110 @@
+name: Diagnóstico CEM2 A3 (solo lectura)
+on:
+  push:
+    branches: ['test/cem-2026-12-22']
+    paths: ['.github/workflows/probe-cem.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Inspeccionar API oficial y probar una rueda histórica
+        run: |
+          python3 - <<'PY'
+          import json, re, urllib.request, urllib.parse, urllib.error
+          base = "https://apicem.matbarofex.com.ar"
+          day = "2026-12-15"
+          def get(path):
+              req = urllib.request.Request(base + path, headers={"Accept": "application/json", "User-Agent": "Seguimiento-FX-CEM-Connectivity-Test/1.0"})
+              with urllib.request.urlopen(req, timeout=20) as res:
+                  print("HTTP", res.status, "content-type:", res.headers.get("Content-Type"))
+                  return json.loads(res.read(15_000_000))
+          spec = None
+          for path in ("/swagger/v2/swagger.json", "/swagger/V2/swagger.json"):
+              try:
+                  print("Swagger:", path)
+                  spec = get(path)
+                  if "paths" in spec:
+                      break
+                  spec = None
+              except Exception as exc:
+                  print(type(exc).__name__, str(exc))
+          if not spec:
+              raise SystemExit("No se pudo recuperar el esquema V2 oficial.")
+          path = next((p for p in spec["paths"] if p.lower().rstrip("/") == "/api/v2/closing-prices"), None)
+          if not path:
+              print("Rutas con closing:", [p for p in spec["paths"] if "closing" in p.lower()])
+              raise SystemExit("Ruta de cierre no encontrada.")
+          def resolve(p):
+              if "$ref" in p and p["$ref"].startswith("#/"):
+                  cur = spec
+                  for part in p["$ref"][2:].split("/"):
+                      cur = cur[part.replace("~1","/").replace("~0","~")]
+                  return cur
+              return p
+          operation = spec["paths"][path]["get"]
+          parameters = [resolve(p) for p in spec["paths"][path].get("parameters", []) + operation.get("parameters", [])]
+          print("Parámetros documentados:", json.dumps(parameters, ensure_ascii=False))
+          if operation.get("security", spec.get("security", [])):
+              print("La especificación declara seguridad:", operation.get("security", spec.get("security")))
+          params = {}
+          bounded = set()
+          unknown = []
+          for p in parameters:
+              name = p["name"]
+              norm = re.sub("[^a-z]", "", name.lower())
+              schema = resolve(p.get("schema", p))
+              fmt = schema.get("format")
+              date = lambda end=False: day + ("T23:59:59" if end else "T00:00:00") if fmt == "date-time" else day
+              if p.get("in") != "query":
+                  if p.get("required"): unknown.append(name)
+              elif norm in {"date", "tradedate", "tradingdate", "businessdate", "closingdate", "settlementdate"}:
+                  params[name] = date(); bounded.add("single")
+              elif norm in {"datefrom","fromdate","startdate","datestart","from","since","start","tradedatefrom","tradingdatefrom","initialdate","firstdate"}:
+                  params[name] = date(); bounded.add("start")
+              elif norm in {"dateto","todate","enddate","dateend","to","until","end","tradedateto","tradingdateto","finaldate","lastdate"}:
+                  params[name] = date(True); bounded.add("end")
+              elif norm in {"page","pagenumber","pageindex"}:
+                  params[name] = schema.get("default", schema.get("minimum", 1))
+              elif norm in {"pagesize","limit","size","take","perpage"}:
+                  params[name] = min(500, schema.get("maximum",500))
+              elif norm in {"skip","offset"}:
+                  params[name] = 0
+              elif p.get("required"):
+                  unknown.append(name)
+          if unknown:
+              raise SystemExit("Parámetros obligatorios sin valor validado: " + ", ".join(unknown))
+          if "single" not in bounded and not {"start","end"} <= bounded:
+              raise SystemExit("No se reconoció un filtro de fecha seguro; revisar parámetros.")
+          query = path + "?" + urllib.parse.urlencode(params)
+          print("Consulta de una rueda:", query)
+          try:
+              payload = get(query)
+          except urllib.error.HTTPError as exc:
+              print("Error HTTP:", exc.code, exc.read(2000).decode(errors="replace"))
+              raise
+          if isinstance(payload, dict):
+              print("Claves:", list(payload))
+              print("Metadata simple:", {k:v for k,v in payload.items() if isinstance(v,(int,float,bool))})
+          def records(v):
+              if isinstance(v, list):
+                  for item in v:
+                      yield from records(item)
+              elif isinstance(v, dict):
+                  if any(isinstance(i, (dict,list)) for i in v.values()):
+                      for i in v.values():
+                          if isinstance(i,(dict,list)): yield from records(i)
+                  else:
+                      yield v
+          rows = list(records(payload))
+          print("Registros examinados:", len(rows))
+          matches = [r for r in rows if re.search(r"\bDLR\b|DLR[/_-]|D[ÓO]LAR|USD", json.dumps(r,ensure_ascii=False),re.I)]
+          print("Registros potencialmente DLR:", len(matches))
+          for r in (matches[:12] if matches else rows[:3]):
+              print(json.dumps(r, ensure_ascii=False)[:1500])
+          if not matches:
+              print("Sin coincidencias DLR en la respuesta examinada; revisar filtro/paginación.")
+          print("Diagnóstico completado sin escribir datos ni modificar producción.")
+          PY
