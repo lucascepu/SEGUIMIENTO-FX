@@ -1,102 +1,58 @@
-// Vercel Serverless Function — futuros ROFEX via Primary API
-// DESACTIVADO TEMPORALMENTE (30-jul-2026): las credenciales configuradas resuelven a
-// api.remarkets.primary.com.ar, que es un ambiente de simulacion/paper-trading, no datos
-// reales de mercado (confirmado: devolvia precios ~5-7 puntos distintos del cierre real,
-// consistentes con una rueda anterior/replay). Hasta conseguir acceso real de market-data,
-// esta funcion devuelve siempre {open:false} para que el sitio use FUT_DEFAULT (dato manual
-// verificado) en vez de arriesgarse a mostrar numeros de simulacion como si fueran reales.
-
-export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Cache-Control', 'no-store');
-  res.status(200).json({ open: false, reason: 'live_disabled_pending_real_credentials' });
+// A3 Mercados CEM2: últimas operaciones de la rueda, no precios de ajuste.
+// No guarda operaciones ni expone ticks crudos; el histórico se actualiza por separado.
+const API = 'https://apicem.matbarofex.com.ar/api/v2/tick-prices';
+const TZ = 'America/Argentina/Buenos_Aires';
+const MONTHS = 'ENE FEB MAR ABR MAY JUN JUL AGO SEP OCT NOV DIC'.split(' ');
+const dayFormat = new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'});
+const timeFormat = new Intl.DateTimeFormat('en-GB',{timeZone:TZ,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+export function session(now) {
+  const date=dayFormat.format(now), weekday=new Date(date+'T12:00:00Z').getUTCDay();
+  const [h,m]=timeFormat.format(now).split(':').map(Number);
+  return {date,open:weekday>=1&&weekday<=5&&h*60+m>=600&&h*60+m<900};
 }
-
-/* ── Codigo original (Primary reMarkets), en pausa hasta tener credenciales de produccion ──
-
-const PRIMARY_URL = process.env.PRIMARY_URL || 'https://api.remarkets.primary.com.ar';
-const PRIMARY_USER = process.env.PRIMARY_USER || '';
-const PRIMARY_PASS = process.env.PRIMARY_PASS || '';
-
-// Contratos DLR Mayorista (con M al final)
-const CONTRACTS = [
-  'DLR/JUL26M', 'DLR/AGO26M', 'DLR/SEP26M', 'DLR/OCT26M',
-  'DLR/NOV26M', 'DLR/DIC26M', 'DLR/ENE27M', 'DLR/FEB27M',
-  'DLR/MAR27M', 'DLR/ABR27M', 'DLR/MAY27M', 'DLR/JUN27M'
-];
-
-const TICKER_TO_KEY = {
-  'DLR/JUL26M':'JUL 26', 'DLR/AGO26M':'AGO 26', 'DLR/SEP26M':'SEP 26',
-  'DLR/OCT26M':'OCT 26', 'DLR/NOV26M':'NOV 26', 'DLR/DIC26M':'DIC 26',
-  'DLR/ENE27M':'ENE 27', 'DLR/FEB27M':'FEB 27', 'DLR/MAR27M':'MAR 27',
-  'DLR/ABR27M':'ABR 27', 'DLR/MAY27M':'MAY 27', 'DLR/JUN27M':'JUN 27'
-};
-
-async function getToken() {
-  const res = await fetch(`${PRIMARY_URL}/auth/getToken`, {
-    method: 'POST',
-    headers: {
-      'X-Username': PRIMARY_USER,
-      'X-Password': PRIMARY_PASS
-    }
+export function contracts(date) {
+  const [year,month] = date.split('-').map(Number);
+  return Array.from({length:12},(_,i)=>{
+    const d=new Date(Date.UTC(year,month-1+i,1)), y=d.getUTCFullYear(), m=d.getUTCMonth()+1;
+    return {key:MONTHS[m-1]+' '+String(y).slice(-2),symbol:'DLR'+String(m).padStart(2,'0')+y};
   });
-  if (!res.ok) throw new Error(`Auth failed: ${res.status}`);
-  const token = res.headers.get('X-Auth-Token');
-  if (!token) throw new Error('No token in response');
-  return token;
 }
-
-async function getMarketData(token, ticker) {
-  const entries = 'LA,CL,SE';
-  const url = `${PRIMARY_URL}/rest/marketdata/get?marketId=ROFX&symbol=${encodeURIComponent(ticker)}&entries=${entries}`;
-  const res = await fetch(url, { headers: { 'X-Auth-Token': token } });
-  if (!res.ok) return null;
-  return res.json();
-}
-
-export default async function handler_ORIGINAL(req, res) {
-  // Fuera de horario: devolver vacío (el frontend usa FUT_DEFAULT)
-  const now = new Date();
-  const ar = new Date(now.getTime() - 3 * 60 * 60 * 1000);
-  const d = ar.getDay(), m = ar.getHours() * 60 + ar.getMinutes();
-  const marketOpen = d >= 1 && d <= 5 && m >= 600 && m < 1020; // 10:00-17:00 AR
-
-  if (!marketOpen) {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Cache-Control', 'no-store');
-    res.status(200).json({ open: false });
-    return;
+export async function lastTrade(symbol,date,now,fetcher=fetch) {
+  const params=new URLSearchParams({symbol,from:date+'T00:00:00.000Z',to:now.toISOString(),page:'1',pageSize:'500'});
+  async function page(n){
+    params.set('page',String(n));
+    const r=await fetcher(API+'?'+params,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(10000)});
+    if(!r.ok)throw Error('CEM2 HTTP '+r.status);
+    const o=await r.json();
+    if(!Array.isArray(o.data)||!Number.isInteger(o.totalEntries)||o.totalEntries<0)throw Error('CEM2 response invalid');
+    return o;
   }
-
-  try {
-    const token = await getToken();
-    const result = {};
-
-    // Traer todos los contratos en paralelo
-    const promises = CONTRACTS.map(async (ticker) => {
-      try {
-        const data = await getMarketData(token, ticker);
-        if (!data || data.status !== 'OK' || !data.marketData) return;
-        const md = data.marketData;
-        /* LA = último operado, SE = settlement. En contratos M suelen tener SE aunque no operen */
-        const ultimo = (md.LA && md.LA.price > 0 ? md.LA.price : null) ||
-                       (md.SE && md.SE.price > 0 ? md.SE.price : null) ||
-                       (md.CL && md.CL.price > 0 ? md.CL.price : null);
-        const key = TICKER_TO_KEY[ticker];
-        if (key && ultimo) {
-          result[key] = { ultimo, variacion: 0 };
-        }
-      } catch (e) {}
-    });
-
-    await Promise.all(promises);
-
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Cache-Control', 'no-store');
-    res.status(200).json({ open: true, ...result });
-
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
+  const first=await page(1);
+  // CEM2 entrega orden cronológico por defecto (validado en la prueba de contrato).
+  // Evita descargar el universo de ticks: solo primera y última página.
+  const n=Math.ceil(first.totalEntries/(first.pageSize||500));
+  const tail=n>1?await page(n):first;
+  const rows=tail.data.filter(row=>row.symbol===symbol&&Number.isFinite(row.price)&&row.price>0&&typeof row.dateTime==='string'&&Number.isFinite(Date.parse(row.dateTime))&&dayFormat.format(new Date(row.dateTime))===date&&Date.parse(row.dateTime)<=now.getTime());
+  const last=rows.sort((a,b)=>Date.parse(b.dateTime)-Date.parse(a.dateTime))[0];
+  return last ? {ultimo:last.price,fechaHora:last.dateTime} : null;
 }
-──────────────────────────────────────────────────────────────────────────── */
+export default async function handler(req,res) {
+  if(req.method!=='GET'){res.status(405).json({error:'Method not allowed'});return;}
+  const now=new Date(), {date,open}=session(now);
+  res.setHeader('Cache-Control','public, s-maxage=120, stale-while-revalidate=60');
+  if(!open){res.status(200).json({open:false,date,source:'A3 CEM2',reason:'outside_session'});return;}
+  const quotes={}, errors=[];
+  const list=contracts(date);
+  // Límite de concurrencia; no se consulta cada operación ni se publica el volumen parcial.
+  for(let i=0;i<list.length;i+=4){
+    await Promise.all(list.slice(i,i+4).map(async ({key,symbol})=>{
+      try {const q=await lastTrade(symbol,date,now);if(q)quotes[key]=q;}
+      catch(e){errors.push(key);}
+    }));
+  }
+  if(!Object.keys(quotes).length&&errors.length){
+    res.setHeader('Cache-Control','no-store');
+    res.status(502).json({open:true,date,source:'A3 CEM2',quotes:{},errors,reason:'upstream_error'});return;
+  }
+  res.status(200).json({open:true,date,source:'A3 CEM2',quotes,errors,queriedAt:now.toISOString()});
+}

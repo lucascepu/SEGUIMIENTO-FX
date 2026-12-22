@@ -521,6 +521,9 @@ window.BANDS_FEED_READY=(function(){
     <span style="font-size:11px;color:var(--txt2);display:flex;align-items:center;gap:6px">
       <span style="width:20px;height:2px;background:#E8914A;display:inline-block;border-radius:1px"></span><span id="remMedianLeg">REM (mediana)</span>
     </span>
+    <span id="remFutLeg" style="font-size:11px;color:var(--txt2);display:none;align-items:center;gap:6px">
+      <span style="width:20px;height:2px;background:#3fb98f;display:inline-block;border-radius:1px"></span>Futuros A3 (ajuste)
+    </span>
     <span id="remTechoLeg" style="font-size:11px;color:var(--txt2);display:none;align-items:center;gap:6px">
       <span style="width:20px;height:2px;background:repeating-linear-gradient(90deg,rgba(245,195,107,.6) 0,rgba(245,195,107,.6) 6px,transparent 6px,transparent 9px);display:inline-block"></span>Techo BCRA (continuo: oficial · puntos: técnico · guiones: proyectado)
     </span>
@@ -592,7 +595,7 @@ window.BANDS_FEED_READY=(function(){
       <div style="display:flex;align-items:center;gap:8px;min-height:14px;margin-bottom:6px">
         <span id="futLiveBadge" style="display:none;align-items:center;gap:4px;font-size:9px;font-weight:700;color:var(--green);text-transform:uppercase;letter-spacing:.08em">
           <span style="width:6px;height:6px;border-radius:50%;background:var(--green);animation:livePulse 1.4s ease-in-out infinite;display:inline-block"></span>
-          EN VIVO
+          INTRADIARIO
         </span>
         <span id="futLiveTime" style="font-size:9px;color:var(--txt3);font-weight:400"></span>
       </div>
@@ -619,10 +622,10 @@ window.BANDS_FEED_READY=(function(){
       </div>
       <!-- Nota fuente -->
       <div style="font-size:10px;color:var(--txt3);margin-top:8px;line-height:1.5" id="futNota">
-        Cierre ROFEX 15 dic 2026 · carga informada por usuario · Spot $1.625<br>
-        REM vigente: promedio mensual; futuros: precio al vencimiento (bases temporales distintas).<br>
-        Techo a fin de mes: REM Tracker · volumen — = no informado. Días según captura.<br>Histórico actualizado al 15-dic-2026 (datos aportados). Pendiente 26-nov; sin interpolación. Fechas sin rueda cambiaria se conservan en el archivo fuente.<br>
-        TNA = ((Futuro/Spot)−1) × 365/días · TEM = ((Futuro/Spot)^(30/días)−1)
+        <span id="futSourceLine">Cierre ROFEX 15 dic 2026 · respaldo manual</span><br>
+        REM: promedio mensual; futuros: precio al vencimiento. Techo: REM Tracker.<br>
+        <span id="futSpotLine"></span> · Volumen de ajuste en contratos. En rueda se indica la hora de cada operación disponible.<br>
+        TNA = ((Futuro/Spot)−1) × 365/días · TEM = ((Futuro/Spot)^(30/días)−1). Vencimientos según calendario hábil estimado.
       </div>
     </div>
 
@@ -1104,7 +1107,7 @@ window.BANDS_FEED_READY=(function(){
   /* ── FUTUROS ─────────────────────────────────────────────────────────── */
   var FUT_REM   = BANDS.futRem; /* medianas REM publicadas (feed); sin interpolar */
   var FUT_TECHO = BANDS.futTecho; /* feed REM Tracker; sin valores propios */
-  // FUT_DEFAULT: fallback manual de futuros ROFEX. Fecha real del ultimo cierre cargado: ver 'Cierre ROFEX' en pantalla (#futNota) y ROFEX_VERSION mas abajo -- NO depender de un comentario fijo aca, se desactualiza.
+  // Respaldo manual únicamente si el snapshot oficial no está disponible.
   /* REM: medianas mensuales de TC publicadas en los relevamientos (vía feed de REM Tracker). Sin interpolar. */
   /* MEP/CCL -- 2026: fuente Zion (normaliza Ambito Financiero + ArgentinaDatos). 2025: MEP = Rava (cierre), CCL = Ambito (cierre); sin 28-feb-2025 (falta CCL) ni 02-may-2025 (fila corrupta de Rava) */
   /* SIOPEL ene-mar 2025 (antes del inicio de hDates/hS, 01-abr-2025): solo para la brecha vs oficial del tab MEP/CCL */
@@ -1121,6 +1124,69 @@ window.BANDS_FEED_READY=(function(){
   var futFocus = null;    /* contrato en foco (ej. 'DIC 26') o null = curva de hoy */
   var futHist = null;     /* {dates:[...], 'JUL 26':[...], ...} — se carga una vez, lazy */
   var futHistLoading = false;
+  var futSnapshot = null, futSnapshotRequest = null;
+  var futLiveQuotes = {}, futLiveDate = null, futLiveSpot = null, futLivePartial = false;
+  var FUT_EXPIRY = {};
+  Object.keys(FUT_CLOSE_DAYS).forEach(function(k){
+    FUT_EXPIRY[k]=new Date(Date.parse(FUT_CLOSE_DATE+'T00:00:00Z')+FUT_CLOSE_DAYS[k]*86400000).toISOString().slice(0,10);
+  });
+  function futAR(now){
+    var date=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Argentina/Buenos_Aires',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
+    var time=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Argentina/Buenos_Aires',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(now);
+    var d=new Date(date+'T12:00:00Z').getUTCDay();
+    return {date:date,time:time,open:d>=1&&d<=5&&time>='10:00'&&time<'15:00'};
+  }
+  function futTime(stamp){
+    return new Date(stamp).toLocaleTimeString('es-AR',{timeZone:'America/Argentina/Buenos_Aires',hour:'2-digit',minute:'2-digit'});
+  }
+  function resetFutLive(){
+    futPrices=Object.assign({},FUT_DEFAULT);futLiveQuotes={};futLiveDate=null;futLiveSpot=null;futLivePartial=false;
+  }
+  function loadFutSnapshot(){
+    if(futSnapshotRequest)return futSnapshotRequest;
+    futSnapshotRequest=fetch('data/futuros-ultimo.json',{cache:'no-store'}).then(function(r){
+      if(!r.ok)throw Error('sin ajuste automático');return r.json();
+    }).then(function(x){
+      if(!x||x.kind!=='settlement'||!/^\d{4}-\d{2}-\d{2}$/.test(x.date)||x.date<FUT_CLOSE_DATE||!x.contracts)throw Error('ajuste inválido');
+      var px={},vol={},exp={};
+      Object.keys(x.contracts).forEach(function(k){
+        var q=x.contracts[k];
+        if(!/^(ENE|FEB|MAR|ABR|MAY|JUN|JUL|AGO|SEP|OCT|NOV|DIC) \d{2}$/.test(k)||!q||!Number.isFinite(q.settlement)||q.settlement<=0||!/^\d{4}-\d{2}-\d{2}$/.test(q.expiry))throw Error('contrato inválido');
+        px[k]=q.settlement;vol[k]=Number.isFinite(q.volume)?q.volume:null;exp[k]=q.expiry;
+      });
+      if(Object.keys(px).length<10)throw Error('ajuste parcial');
+      if(!futSnapshot||x.date!==futSnapshot.date){
+        futHist=null;futFocus=null;
+      }
+      futSnapshot=x;FUT_DEFAULT=px;FUT_CLOSE_DATE=x.date;FUT_EXPIRY=exp;FUT_CLOSE_VOLUME=vol;
+      FUT_CLOSE_SPOT=siopelEnFecha(x.date);
+      resetFutLive();
+      return true;
+    }).catch(function(){resetFutLive();return false;}).finally(function(){futSnapshotRequest=null;});
+    return futSnapshotRequest;
+  }
+  function refreshFutBadge(){
+    var badge=document.getElementById('futLiveBadge'),time=document.getElementById('futLiveTime');
+    var source=document.getElementById('futSourceLine'),spot=document.getElementById('futSpotLine');
+    var ar=futAR(new Date()),keys=Object.keys(futLiveQuotes);
+    if(source)source.textContent=(futSnapshot?'Ajuste oficial A3 · ':'Respaldo manual · ')+FUT_CLOSE_DATE;
+    if(spot){
+      var sp=futLiveDate?futLiveSpot:FUT_CLOSE_SPOT;
+      spot.textContent='SIOPEL '+(futLiveDate||FUT_CLOSE_DATE)+': '+(sp==null?'sin dato comparable':'$'+sp.toLocaleString('es-AR'));
+    }
+    if(!badge||!time)return;
+    badge.style.display='inline-flex';
+    var last=keys.length?keys.map(function(k){return futLiveQuotes[k].fechaHora;}).sort().pop():null;
+    var healthy=futSnapshot&&Math.round((Date.parse(ar.date)-Date.parse(FUT_CLOSE_DATE))/86400000)<=4;
+    var recent=last&&Date.now()-Date.parse(last)<=30*60*1000&&!futLivePartial;
+    var color=ar.open?(recent?'var(--green)':'var(--coral)'):(healthy?'var(--green)':'var(--coral)');
+    badge.style.color=color;badge.querySelector('span').style.background=color;
+    badge.childNodes[badge.childNodes.length-1].textContent=keys.length?' INTRADIARIO':(ar.open?' SIN TICKS':' AJUSTE');
+    time.textContent=last?'Última operación '+futTime(last)+' · '+keys.length+'/'+Object.keys(FUT_DEFAULT).length+' contratos'+(futLivePartial?' · consulta parcial':''):'Mostrando ajuste '+FUT_CLOSE_DATE;
+  }
+  function futureMonthKey(ym){
+    return ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'][+ym.slice(5,7)-1]+' '+ym.slice(2,4);
+  }
   function siopelEnFecha(iso){
     /* Busca el SIOPEL historico para una fecha ISO usando hDates/hS ya cargados */
     var idx = hDates.indexOf(iso);
@@ -1163,36 +1229,13 @@ window.BANDS_FEED_READY=(function(){
     renderFut();
   };
 
-  // localStorage sobreescribe defaults; versión fuerza reset cuando cambian los defaults
-  var ROFEX_VERSION = '20261215a'; /* cierre informado por usuario */
-  function precioValido(key, precio){
-    /* Contratos lejanos (ENE27 en adelante) operan poco volumen: un solo print puede quedar
-       muy desalineado de la curva. Si se aleja >8% del ultimo default conocido, se descarta. */
-    var base = FUT_DEFAULT[key];
-    if(!base || !precio) return true;
-    return Math.abs(precio/base - 1) <= 0.08;
-  }
-  try{
-    if(localStorage.getItem('futPricesVersion')!==ROFEX_VERSION){
-      localStorage.removeItem('futPrices');
-      localStorage.setItem('futPricesVersion', ROFEX_VERSION);
-    }
-    var saved = localStorage.getItem('futPrices');
-    if(saved){
-      var savedObj = JSON.parse(saved);
-      Object.keys(savedObj).forEach(function(k){
-        if(!precioValido(k, savedObj[k])) delete savedObj[k]; /* descarta valores corruptos cacheados */
-      });
-      futPrices = Object.assign({}, FUT_DEFAULT, savedObj);
-    }
-  } catch(e){}
 
   function fmt$(v){ return v==null?'—':'$'+Math.round(v).toLocaleString('es-AR'); }
 
   var _fs = {}; /* estado compartido de FUTUROS: se llena en renderFut(), lo usa renderFutTable() */
 
   function renderFut(){
-    var siopel = FUT_CLOSE_SPOT;
+    var siopel = futLiveDate ? futLiveSpot : FUT_CLOSE_SPOT;
     var KEYS = Object.keys(FUT_DEFAULT);
     var futs   = KEYS.map(function(k){ return futPrices[k]||null; });
     var rems = KEYS.map(function(k){
@@ -1201,18 +1244,25 @@ window.BANDS_FEED_READY=(function(){
       return BANDS.remCurrentFx[ym]??null;
     });
     var remLabel='REM '+(BANDS.vintage||'sin dato');
-    var techos = KEYS.map(function(k){ return FUT_TECHO[k]; });
+    var techos = KEYS.map(function(k){
+      var m=['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'].indexOf(k.slice(0,3))+1;
+      var ym='20'+k.slice(-2)+'-'+String(m).padStart(2,'0');
+      return BANDS.monthly[ym]?.techo??FUT_TECHO[k]??null;
+    });
     function fmt$(v){ return v!=null?'$'+v.toLocaleString('es-AR',{maximumFractionDigits:2}):'—'; }
 
     /* ── Tasas implícitas (futuro y REM) — alimentan tabla, tira de métricas y gráfico modo tasa ── */
     /* Días y spot correspondientes a la captura de futuros. */
     var VENC={};
-    KEYS.forEach(function(k){VENC[k]=new Date(Date.parse(FUT_CLOSE_DATE+'T00:00:00Z')+FUT_CLOSE_DAYS[k]*86400000).toISOString().slice(0,10);});
-    function diasAlVenc(k){return FUT_CLOSE_DAYS[k]>0?FUT_CLOSE_DAYS[k]:null;}
+    KEYS.forEach(function(k){VENC[k]=FUT_EXPIRY[k];});
+    function diasAlVenc(k){
+      var d=Math.round((Date.parse(VENC[k])-Date.parse(futLiveDate||FUT_CLOSE_DATE))/86400000);
+      return d>0?d:null;
+    }
     var tasas = KEYS.map(function(k){
       var fut = futPrices[k];
       var dias = diasAlVenc(k);
-      if(!fut || !siopel || !dias) return null;
+      if(!fut || !siopel || !dias || (futLiveDate&&!futLiveQuotes[k])) return null;
       var tna = ((fut/siopel) - 1) * (365/dias) * 100;
       var tem = (Math.pow(fut/siopel, 30/dias) - 1) * 100;
       return {key:k, fut:fut, dias:dias, tna:tna, tem:tem};
@@ -1590,7 +1640,9 @@ window.BANDS_FEED_READY=(function(){
         col3='<td style="padding:'+cp+';text-align:right;font-weight:700;color:'+(t?temColor(t.tem):'var(--txt3)')+';white-space:nowrap">'+temStr+'</td>';
       }
       var mesCell = '<td style="padding:'+cp+';color:var(--txt);font-weight:600;white-space:nowrap">'+k+(isFocused?' 🔍':'')+
-        (t?'<div style="font-weight:400;font-size:10px;color:var(--txt3);margin-top:1px">'+t.dias+' días · Vol. '+(FUT_CLOSE_VOLUME[k]==null?'—':FUT_CLOSE_VOLUME[k].toLocaleString('es-AR'))+'</div>':'')+'</td>';
+        '<div style="font-weight:400;font-size:10px;color:var(--txt3);margin-top:1px">'+
+        (t?t.dias+' días · ':'')+(futLiveDate?(futLiveQuotes[k]?'Op. '+futTime(futLiveQuotes[k].fechaHora):'Ajuste '+FUT_CLOSE_DATE.slice(5)):'Vol. '+(FUT_CLOSE_VOLUME[k]==null?'—':FUT_CLOSE_VOLUME[k].toLocaleString('es-AR')))+
+        '</div></td>';
       tr.innerHTML=
         mesCell+
         '<td style="padding:'+cp+';text-align:right;color:var(--txt);font-weight:500;white-space:nowrap">'+fmt$(fut)+'</td>'+
@@ -1608,17 +1660,6 @@ window.BANDS_FEED_READY=(function(){
 
 
 
-  window.cargarFuturo = function(){
-    var mes  = document.getElementById('futSelMes').value;
-    var val  = parseFloat(document.getElementById('futPrecio').value);
-    if(isNaN(val)||val<1000) return;
-    futPrices[mes] = val;
-    try{ localStorage.setItem('futPrices', JSON.stringify(futPrices)); } catch(e){}
-    renderFut();
-    document.getElementById('futPrecio').value='';
-    var msg=document.getElementById('futMsgOk');
-    msg.style.display='inline'; setTimeout(function(){msg.style.display='none';},2000);
-  };
 
   lri=hS.reduce(function(mx,s,i){return s!=null?i:mx;},-1);
 
@@ -2288,12 +2329,13 @@ window.BANDS_FEED_READY=(function(){
     var model=remProjectionModel(BANDS,new Date()),rows=model.rows,nPast=model.nPast,labels=rows.map(function(r){return r.label;});
     function val(k){return rows.map(function(r){return r[k];});}
     function pct(k){return rows.map(function(r){return r.p?r.p[k]:null;});}
-    var p90=pct('p90'),p10=pct('p10'),p75=pct('p75'),p25=pct('p25'),med=val('median'),siopelReal=val('real'),fut=rows.map(function(){return null;}),techo=val('ceiling');
+    var p90=pct('p90'),p10=pct('p10'),p75=pct('p75'),p25=pct('p25'),med=val('median'),siopelReal=val('real'),fut=rows.map(function(r){return futSnapshot&&r.real==null?futSnapshot.contracts[futureMonthKey(r.month)]?.settlement??null:null;}),techo=val('ceiling');
     var meta=BANDS.remCurrentMeta||{},vintage=meta.id||null;
     function money(x){return '$'+x.toLocaleString('es-AR',{maximumFractionDigits:2});}
     function set(id,t){var el=document.getElementById(id);if(el)el.textContent=t;}
     var counts=rows.filter(function(r){return r.p&&Number.isFinite(r.p.participants);}).map(function(r){return r.p.participants;});
-    set('remProjectionIntro','A3500 BCRA (promedio mensual cerrado) · REM '+(vintage||'no disponible')+' · Futuros omitidos hasta validar cierres.');
+    set('remProjectionIntro','A3500 BCRA (promedio mensual cerrado) · REM '+(vintage||'no disponible')+(fut.some(function(v){return v!=null;})?' · Ajustes A3 '+futSnapshot.date:' · Futuros: aguardando ajuste oficial.'));
+    var futLeg=document.getElementById('remFutLeg');if(futLeg)futLeg.style.display=fut.some(function(v){return v!=null;})?'flex':'none';
     set('remMedianLeg','REM '+(vintage||'')+' (mediana)');
     var info=['REM: '+(vintage||'no disponible')];
     if(meta.published)info.push('Publicado '+meta.published);
@@ -2302,7 +2344,7 @@ window.BANDS_FEED_READY=(function(){
     if(BANDS.stale)info.push('Copia local: sin verificación en línea');
     if(!model.cutoff||!vintage)info.push('Proyección no disponible');
     else if(!rows.some(function(r){return r.median!=null;}))info.push('Sin horizontes mensuales vigentes');
-    info.push('Techo a fin de mes; A3500/REM: promedio mensual.');
+    info.push('Techo a fin de mes; A3500/REM: promedio mensual; futuros: ajuste al vencimiento.');
     set('remProjectionMeta',info.join(' · '));
     var long=document.getElementById('remLongTerm');
     if(long){long.style.display=model.longTerm.length?'block':'none';long.textContent=model.longTerm.length?'REM · Largo plazo (referencias independientes): '+model.longTerm.map(function(r){return r.label+' '+money(r.p.median)+' (P10 '+money(r.p.p10)+' · P25 '+money(r.p.p25)+' · P75 '+money(r.p.p75)+' · P90 '+money(r.p.p90)+(Number.isFinite(r.p.participants)?' · n='+r.p.participants:'')+')';}).join(' | '):'';}
@@ -2320,7 +2362,7 @@ window.BANDS_FEED_READY=(function(){
            pointRadius:4, pointBackgroundColor:'#78AEDE', fill:false, tension:.15, spanGaps:false},
           {label:'REM (mediana)', data:med, borderColor:'#E8914A', borderWidth:2, pointRadius:3,
            pointBackgroundColor:'#E8914A', fill:false, tension:.15, spanGaps:false},
-          {label:'Futuros ROFEX (breakeven)', data:fut, borderColor:'#3fb98f', borderWidth:2, pointRadius:5,
+          {label:'Futuros A3 (ajuste)', data:fut, borderColor:'#3fb98f', borderWidth:2, pointRadius:5,
            pointBackgroundColor:'#3fb98f', pointBorderColor:'#3fb98f', fill:false, tension:.15, spanGaps:false},
           {label:'Techo BCRA', data:techo, borderColor:'rgba(245,195,107,.6)', borderWidth:1.5, borderDash:[6,3],
            segment:{borderDash:function(ctx){var r=rows[ctx.p1DataIndex];return r&&r.official?[]:r&&r.status==='ESTIMADO TÉCNICO'?[2,3]:[6,3];}}, pointRadius:0, fill:false, tension:.15, spanGaps:false}
@@ -2567,6 +2609,7 @@ window.BANDS_FEED_READY=(function(){
   };
 
   window.sw=function(m){
+    if(typeof window._futCleanup==='function')window._futCleanup();
     mode=m;
     var isH=(m==='hist'),isP=(m==='proj'),isB=(m==='brecha'),isF=(m==='fut'),isMC=(m==='mepccl');
     var useMonthly = (viewGranularity==='monthly' && curPeriod==='all' && !isP);
@@ -2672,7 +2715,10 @@ window.BANDS_FEED_READY=(function(){
     /* Nueva vista: banda de percentiles REM + futuros como breakeven (solo PROYECCION) */
     var _rbs=document.getElementById('remBandSection');
     if(_rbs) _rbs.style.display = isP ? 'block' : 'none';
-    if(isP) renderRemBandChart();
+    if(isP){
+      renderRemBandChart();
+      loadFutSnapshot().then(function(){if(mode==='proj')renderRemBandChart();});
+    }
     /* Show/hide futPanel, mcPanel and main chart */
     var _fp=document.getElementById('futPanel');
     var _mcp=document.getElementById('mcPanel');
@@ -2690,100 +2736,45 @@ window.BANDS_FEED_READY=(function(){
     if(_bbmM) _bbmM.style.display=isMC?'':'none';
     if(isF){
       (function(){
-        var box=document.getElementById('futChartBox');
-        var futInterval=null;
-
-        function isMarketOpen(){
-          var ar=new Date(new Date().toLocaleString('en-US',{timeZone:'America/Argentina/Buenos_Aires'}));
-          var d=ar.getDay(), m=ar.getHours()*60+ar.getMinutes();
-          return d>=1&&d<=5&&m>=600&&m<1020; /* 10:00-17:00 AR */
-        }
-
-        function doRender(){
-          if(!box){ renderFut(); return; }
-          if(typeof ResizeObserver !== 'undefined'){
-            var obs=new ResizeObserver(function(entries){
-              obs.disconnect();
-              if(entries[0].contentRect.width > 0){ renderFut(); }
-            });
-            obs.observe(box);
-          } else {
-            setTimeout(renderFut, 200);
-          }
-        }
-
-        function updateFutBadge(ok){
-          var badge = document.getElementById('futLiveBadge');
-          var timeEl = document.getElementById('futLiveTime');
-          if(!badge||!timeEl) return;
-          if(!isMarketOpen()){
-            badge.style.display='none';
-            timeEl.textContent='';
-            return;
-          }
-          var ar=new Date(new Date().toLocaleString('en-US',{timeZone:'America/Argentina/Buenos_Aires'}));
-          var hora=String(ar.getHours()).padStart(2,'0')+':'+String(ar.getMinutes()).padStart(2,'0')+':'+String(ar.getSeconds()).padStart(2,'0');
-          if(ok){
-            badge.style.display='inline-flex';
-            badge.style.color='var(--green)';
-            badge.querySelector('span').style.background='var(--green)';
-            badge.childNodes[badge.childNodes.length-1].textContent=' EN VIVO';
-            timeEl.textContent='Últ. act. '+hora;
-          } else {
-            /* Se intentó pero no llegaron datos reales: no mentir con "EN VIVO" */
-            badge.style.display='inline-flex';
-            badge.style.color='var(--txt3)';
-            badge.querySelector('span').style.background='var(--txt3)';
-            badge.childNodes[badge.childNodes.length-1].textContent=' SIN DATOS EN VIVO';
-            timeEl.textContent='Mostrando último cierre · '+hora;
-          }
-        }
-
-        function fetchFuturos(){
-          if(!isMarketOpen()) return;
-          fetch('/api/futuros')
-            .then(function(r){ return r.json(); })
-            .then(function(data){
-              if(data.open===false){ updateFutBadge(false); return; }
-              var changed=false, gotAny=false;
-              Object.keys(data).forEach(function(k){
-                if(k==='open') return;
-                var precio=data[k].ultimo&&data[k].ultimo>0?data[k].ultimo:null;
-                if(precio && !precioValido(k,precio)) precio=null; /* descarta print fuera de rango razonable */
-                if(precio){ gotAny=true; if(futPrices[k]!==precio){ futPrices[k]=precio; changed=true; } }
-              });
-              updateFutBadge(gotAny);
-              if(changed) renderFut();
-            })
-            .catch(function(){ updateFutBadge(false); });
-        }
-
-        /* Primer render */
-        if(isMarketOpen()){
-          fetch('/api/futuros')
-            .then(function(r){ return r.json(); })
-            .then(function(data){
-              var gotAny=false;
-              if(data.open!==false){
-                Object.keys(data).forEach(function(k){
-                  if(k==='open') return;
-                  var precio=data[k].ultimo&&data[k].ultimo>0?data[k].ultimo:null;
-                  if(precio && !precioValido(k,precio)) precio=null; /* descarta print fuera de rango razonable */
-                  if(precio){ gotAny=true; futPrices[k]=precio; }
+        var stopped=false,busy=false,interval=null;
+        function render(){if(!stopped&&mode==='fut'){refreshFutBadge();renderFut();}}
+        async function refresh(){
+          if(stopped||busy||document.hidden)return;
+          busy=true;
+          try{
+            await loadFutSnapshot();
+            if(stopped||mode!=='fut')return;
+            var ar=futAR(new Date());
+            if(ar.open){
+              var results=await Promise.allSettled([
+                fetch('/api/futuros').then(function(r){if(!r.ok)throw Error('CEM2 no disponible');return r.json();}),
+                fetch('/api/dolar').then(function(r){if(!r.ok)throw Error('SIOPEL no disponible');return r.json();})
+              ]);
+              if(stopped||mode!=='fut')return;
+              var data=results[0].status==='fulfilled'?results[0].value:null;
+              var spot=results[1].status==='fulfilled'?results[1].value:null;
+              if(data&&data.open&&data.date===ar.date&&data.quotes&&futAR(new Date()).open){
+                Object.keys(FUT_DEFAULT).forEach(function(k){
+                  var q=data.quotes[k];
+                  if(q&&Number.isFinite(q.ultimo)&&q.ultimo>0&&typeof q.fechaHora==='string'&&Number.isFinite(Date.parse(q.fechaHora))&&futAR(new Date(q.fechaHora)).date===ar.date){
+                    futPrices[k]=q.ultimo;futLiveQuotes[k]=q;
+                  }
                 });
+                if(Object.keys(futLiveQuotes).length){
+                  futLiveDate=ar.date;futLiveSpot=spot&&spot.fecha===ar.date&&Number.isFinite(spot.mayorista)&&spot.mayorista>0?spot.mayorista:null;
+                  futLivePartial=Array.isArray(data.errors)&&data.errors.length>0;
+                }
               }
-              updateFutBadge(gotAny);
-              doRender();
-              /* Iniciar polling cada 60s */
-              futInterval=setInterval(fetchFuturos,60000);
-            })
-            .catch(function(){ updateFutBadge(false); doRender(); });
-        } else {
-          doRender();
+            }
+          }catch(e){resetFutLive();}
+          finally{busy=false;render();}
         }
-
-        /* Limpiar intervalo al salir del tab */
-        window._futCleanup=function(){ if(futInterval){ clearInterval(futInterval); futInterval=null; } };
+        render();
+        refresh();
+        interval=setInterval(refresh,600000);
+        function visible(){if(!document.hidden)refresh();}
+        document.addEventListener('visibilitychange',visible);
+        window._futCleanup=function(){stopped=true;clearInterval(interval);document.removeEventListener('visibilitychange',visible);resetFutLive();};
       })();
       return;
     }
@@ -2853,53 +2844,12 @@ window.BANDS_FEED_READY=(function(){
     }
     /* current value for card */
   
-  /* ── FUTUROS ─────────────────────────────────────────────────────────── */
-  var FUT_REM   = BANDS.futRem; /* medianas REM publicadas (feed); sin interpolar */
-  var FUT_TECHO = BANDS.futTecho; /* feed REM Tracker; sin valores propios */
-  // FUT_DEFAULT: fallback manual de futuros ROFEX. Fecha real del ultimo cierre cargado: ver 'Cierre ROFEX' en pantalla (#futNota) y ROFEX_VERSION mas abajo -- NO depender de un comentario fijo aca, se desactualiza.
-  var FUT_DEFAULT = {"DIC 26":1634,"ENE 27":1672,"FEB 27":1705,"MAR 27":1744,"ABR 27":1781,"MAY 27":1820.5,"JUN 27":1862,"JUL 27":1900,"AGO 27":1938};
-  var futPrices = Object.assign({}, FUT_DEFAULT);
-  var futChartInst = null;
 
-  // localStorage sobreescribe defaults; versión fuerza reset cuando cambian los defaults
-  var ROFEX_VERSION = '20261215a'; /* cierre informado por usuario */
-  function precioValido(key, precio){
-    /* Contratos lejanos (ENE27 en adelante) operan poco volumen: un solo print puede quedar
-       muy desalineado de la curva. Si se aleja >8% del ultimo default conocido, se descarta. */
-    var base = FUT_DEFAULT[key];
-    if(!base || !precio) return true;
-    return Math.abs(precio/base - 1) <= 0.08;
-  }
-  try{
-    if(localStorage.getItem('futPricesVersion')!==ROFEX_VERSION){
-      localStorage.removeItem('futPrices');
-      localStorage.setItem('futPricesVersion', ROFEX_VERSION);
-    }
-    var saved = localStorage.getItem('futPrices');
-    if(saved){
-      var savedObj = JSON.parse(saved);
-      Object.keys(savedObj).forEach(function(k){
-        if(!precioValido(k, savedObj[k])) delete savedObj[k]; /* descarta valores corruptos cacheados */
-      });
-      futPrices = Object.assign({}, FUT_DEFAULT, savedObj);
-    }
-  } catch(e){}
 
   function fmt$(v){ return v==null?'—':'$'+Math.round(v).toLocaleString('es-AR'); }
 
 
 
-  window.cargarFuturo = function(){
-    var mes  = document.getElementById('futSelMes').value;
-    var val  = parseFloat(document.getElementById('futPrecio').value);
-    if(isNaN(val)||val<1000) return;
-    futPrices[mes] = val;
-    try{ localStorage.setItem('futPrices', JSON.stringify(futPrices)); } catch(e){}
-    renderFut();
-    document.getElementById('futPrecio').value='';
-    var msg=document.getElementById('futMsgOk');
-    msg.style.display='inline'; setTimeout(function(){msg.style.display='none';},2000);
-  };
 
   lri=hS.reduce(function(mx,s,i){return s!=null?i:mx;},-1);
     var curR=roll[lri];
@@ -3254,53 +3204,12 @@ window.BANDS_FEED_READY=(function(){
   }
 
 
-  /* ── FUTUROS ─────────────────────────────────────────────────────────── */
-  var FUT_REM   = BANDS.futRem; /* medianas REM publicadas (feed); sin interpolar */
-  var FUT_TECHO = BANDS.futTecho; /* feed REM Tracker; sin valores propios */
-  // FUT_DEFAULT: fallback manual de futuros ROFEX. Fecha real del ultimo cierre cargado: ver 'Cierre ROFEX' en pantalla (#futNota) y ROFEX_VERSION mas abajo -- NO depender de un comentario fijo aca, se desactualiza.
-  var FUT_DEFAULT = {"DIC 26":1634,"ENE 27":1672,"FEB 27":1705,"MAR 27":1744,"ABR 27":1781,"MAY 27":1820.5,"JUN 27":1862,"JUL 27":1900,"AGO 27":1938};
-  var futPrices = Object.assign({}, FUT_DEFAULT);
-  var futChartInst = null;
 
-  // localStorage sobreescribe defaults; versión fuerza reset cuando cambian los defaults
-  var ROFEX_VERSION = '20261215a'; /* cierre informado por usuario */
-  function precioValido(key, precio){
-    /* Contratos lejanos (ENE27 en adelante) operan poco volumen: un solo print puede quedar
-       muy desalineado de la curva. Si se aleja >8% del ultimo default conocido, se descarta. */
-    var base = FUT_DEFAULT[key];
-    if(!base || !precio) return true;
-    return Math.abs(precio/base - 1) <= 0.08;
-  }
-  try{
-    if(localStorage.getItem('futPricesVersion')!==ROFEX_VERSION){
-      localStorage.removeItem('futPrices');
-      localStorage.setItem('futPricesVersion', ROFEX_VERSION);
-    }
-    var saved = localStorage.getItem('futPrices');
-    if(saved){
-      var savedObj = JSON.parse(saved);
-      Object.keys(savedObj).forEach(function(k){
-        if(!precioValido(k, savedObj[k])) delete savedObj[k]; /* descarta valores corruptos cacheados */
-      });
-      futPrices = Object.assign({}, FUT_DEFAULT, savedObj);
-    }
-  } catch(e){}
 
   function fmt$(v){ return v==null?'—':'$'+Math.round(v).toLocaleString('es-AR'); }
 
 
 
-  window.cargarFuturo = function(){
-    var mes  = document.getElementById('futSelMes').value;
-    var val  = parseFloat(document.getElementById('futPrecio').value);
-    if(isNaN(val)||val<1000) return;
-    futPrices[mes] = val;
-    try{ localStorage.setItem('futPrices', JSON.stringify(futPrices)); } catch(e){}
-    renderFut();
-    document.getElementById('futPrecio').value='';
-    var msg=document.getElementById('futMsgOk');
-    msg.style.display='inline'; setTimeout(function(){msg.style.display='none';},2000);
-  };
 
   lri=hS.reduce(function(mx,s,i){return s!=null?i:mx;},-1);
   /* Actualizar footer con fecha real del último dato (formato "D mes AAAA", consistente con siopelDate) */
@@ -3333,29 +3242,6 @@ window.BANDS_FEED_READY=(function(){
         warn.textContent = '⚠ dato con '+diasDesde+' días de antigüedad';
         el.parentNode.insertBefore(warn, el.nextSibling);
       }
-    }
-  })();
-
-  /* Mismo chequeo simple para el cierre manual de FUTUROS (Cierre ROFEX).
-     Es un dato cargado a mano, no automatico -- umbral mas laxo. */
-  var STALE_DAYS_FUTUROS = 6;
-  (function(){
-    var nota = document.getElementById('futNota');
-    if(!nota) return;
-    var MESES_ES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
-    var m = nota.textContent.match(/Cierre ROFEX (\d+) (\w+) (\d+)/);
-    if(!m) return;
-    var mesIdx = MESES_ES.indexOf(m[2].toLowerCase());
-    if(mesIdx<0) return;
-    var lastDate = new Date(+m[3], mesIdx, +m[1]);
-    var today = new Date(); today.setHours(0,0,0,0);
-    var diasDesde = Math.round((today - lastDate) / 86400000);
-    if(diasDesde > STALE_DAYS_FUTUROS){
-      var warn = document.createElement('div');
-      warn.style.color = 'var(--accent)';
-      warn.style.marginTop = '4px';
-      warn.textContent = '⚠ cierre de futuros con '+diasDesde+' días de antigüedad -- verificar si corresponde actualizar';
-      nota.appendChild(warn);
     }
   })();
 

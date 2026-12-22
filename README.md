@@ -271,3 +271,13 @@ Esta app **no calcula bandas**: lee `bandas-bcra.json`, publicado por `lucascepu
 - Techo 2026+: `official_daily` y `projected_daily`. Fechas sin registro en el feed quedan vacías (no se interpolan). Antes de 2026 se conserva la serie histórica embebida (régimen anterior, ya cerrada).
 - FUTUROS: `FUT_TECHO` y `FUT_REM` salen de `monthly_ceiling` y de las medianas REM publicadas (`rem_vintages`), sin interpolar.
 - El script diario (`update_fx_diario.py`) ya no lee ni escribe techo/brecha: solo SIOPEL y MEP/CCL.
+
+## Futuros de dólar (A3 Mercados / CEM2)
+
+- Fuente oficial: https://apicem.matbarofex.com.ar/swagger/index.html?urls.primaryName=V2 .
+- Histórico: `futurosHistorico.json`, exclusivamente campo `settlement` de `closing-prices`. Se agregan fechas y vencimientos, se conservan precios ya existentes aunque difieran y se descarta una rueda con menos de 10 contratos. No se imputan feriados ni se arrastran cotizaciones.
+- `data/futuros-ultimo.json`: último ajuste válido, volumen y fecha de vencimiento estimada (calendario hábil). Las tasas utilizan el SIOPEL del mismo día; sin spot coincidente no se calculan.
+- `/api/futuros`: última operación publicada por contrato mediante `tick-prices`, entre 10:00 y 15:00 AR, refresco de pantalla cada 10 minutos. La hora distingue antigüedad de la operación de la hora de consulta; no se garantiza tiempo real sin demora. Contratos sin operación conservan ajuste identificado. No se guardan ticks en el histórico.
+- GitHub Actions: 15:45, 20:37 y 09:41 AR (lunes a viernes). La corrida de la mañana consulta hasta el día anterior. Reintentos reconcilian una ventana de 10 días y el primer arranque desde 01/09/2026. En caso de error, se conserva el último archivo válido.
+- Proyección REM: ajustes A3 al vencimiento, comparados con expectativas de promedio mensual; no se mezclan ticks.
+- Uso de datos: A3 provee información públicamente; no se encontró autorización explícita de redistribución. Se presentan precios agregados con atribución, no el feed completo de operaciones. Consultar condiciones vigentes con CEM.
