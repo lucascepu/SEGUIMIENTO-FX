@@ -1,0 +1,56 @@
+name: Actualizar futuros A3 (ajuste oficial)
+on:
+  schedule:
+    - cron: '45 18 * * 1-5'  # 15:45 AR
+    - cron: '37 23 * * 1-5'  # 20:37 AR
+    - cron: '41 12 * * 1-5'  # 09:41 AR, recuperación
+  workflow_dispatch:
+  push:
+    branches: [main, feature/a3-futuros-2026-12-22]
+    paths:
+      - 'scripts/sync_futuros_a3.py'
+      - 'tests/test_futuros_a3.py'
+      - '.github/workflows/auto-update-futuros-a3.yml'
+concurrency:
+  group: auto-update-fx
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_futuros_a3.py'
+      - if: github.ref != 'refs/heads/main'
+        run: python scripts/sync_futuros_a3.py --dry-run
+      - if: github.ref != 'refs/heads/main'
+        run: python tests/check_a3_ticks.py
+  update:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Recuperar ajustes y actualizar histórico
+        run: |
+          git pull --ff-only origin main
+          python scripts/sync_futuros_a3.py
+          git add futurosHistorico.json
+          if test -f data/futuros-ultimo.json; then git add data/futuros-ultimo.json; fi
+          if git diff --cached --quiet; then echo "Sin cambios"; exit 0; fi
+          git config user.name "fx-bot[auto]"
+          git config user.email "fx-bot@seguimiento-fx.local"
+          git commit -m "auto: ajustes oficiales A3 CEM2"
+          git pull --rebase origin main
+          git push origin HEAD:main

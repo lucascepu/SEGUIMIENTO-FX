@@ -44,14 +44,7 @@ jobs:
       - name: Sincronizar techo BCRA (feed REM Tracker)
         run: python3 scripts/sync_techo.py
 
-      # Automatizacion de futuros ROFEX: DADA DE BAJA (30-jul-2026).
-      # Se probaron 3 fuentes sin exito:
-      #   - MAE: no tiene datos de futuros DLR (API devolvia [] siempre)
-      #   - Primary/reMarkets: resulto ser un ambiente de simulacion, no datos reales
-      #   - IOL (invertirOnline): la cuenta del usuario no tiene acceso a cotizaciones de futuros
-      # scripts/update_futuros.py queda en el repo (con el intento de IOL) por si en el futuro
-      # se consigue una fuente de datos real. Mientras tanto, el cierre de futuros se actualiza
-      # a mano (Claude lo carga cuando el usuario pasa el dato del dia).
+      # Ajustes ROFEX: workflow independiente auto-update-futuros-a3.yml (CEM2 A3).
 
       - name: Commit y push
         run: |
