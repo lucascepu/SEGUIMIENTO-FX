@@ -57,9 +57,11 @@ jobs:
               norm = re.sub("[^a-z]", "", name.lower())
               schema = resolve(p.get("schema", p))
               fmt = schema.get("format")
-              date = lambda end=False: day + ("T23:59:59" if end else "T00:00:00") if fmt == "date-time" else day
+              date = lambda end=False: day  # Documented yyyy-MM-dd
               if p.get("in") != "query":
-                  if p.get("required"): unknown.append(name)
+                  if name == "version" and p.get("in") == "path" and schema.get("default") == "2":
+                      pass  # Already in the concrete /api/v2/ path.
+                  elif p.get("required"): unknown.append(name)
               elif norm in {"date", "tradedate", "tradingdate", "businessdate", "closingdate", "settlementdate"}:
                   params[name] = date(); bounded.add("single")
               elif norm in {"datefrom","fromdate","startdate","datestart","from","since","start","tradedatefrom","tradingdatefrom","initialdate","firstdate"}:
