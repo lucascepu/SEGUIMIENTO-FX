@@ -35,6 +35,9 @@ jobs:
                   continue
               for day in ["2026-12-21","2026-12-22"]:
                   query={"from":day,"to":day,"symbol":"DLR122026"}
+                  if endpoint=="tick-prices":
+                      query["from"]=day+"T00:00:00.000Z"
+                      query["to"]=day+"T23:59:59.999Z" if day=="2026-12-21" else now.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
                   if "page" in names: query["page"]=1
                   if "pageSize" in names: query["pageSize"]=3
                   print("QUERY",endpoint,day)
