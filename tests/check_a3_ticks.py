@@ -1,30 +1,26 @@
-"""Prueba de contrato: comprobar orden descendente del endpoint con muestra real."""
-import datetime as dt
+"""Prueba de contrato: verificar qué página contiene la última operación."""
 import json
 import urllib.parse
 import urllib.request
-from zoneinfo import ZoneInfo
-now=dt.datetime.now(ZoneInfo("America/Argentina/Buenos_Aires"))
-day=now.date()-dt.timedelta(days=1)
-if now.time()>=dt.time(15,30): day=now.date()
-while day.weekday()>=5: day-=dt.timedelta(days=1)
+import urllib.error
+# Rueda de control ya conciliada con el histórico.
 base="https://apicem.matbarofex.com.ar/api/v2/tick-prices"
-symbol=f"DLR{day.month:02d}{day.year}"
-params={"symbol":symbol,"from":day.isoformat()+"T00:00:00.000Z","to":day.isoformat()+"T23:59:59.999Z","pageSize":3,"page":1,"sort":"dateTime","sortDir":"desc"}
+params={"symbol":"DLR122026","from":"2026-12-21T00:00:00.000Z","to":"2026-12-21T23:59:59.999Z","pageSize":500,"page":1}
 def request(params):
-    with urllib.request.urlopen(base+"?"+urllib.parse.urlencode(params),timeout=20) as r:
-        return json.load(r)
-o=request(params)
-if not o["data"]:
-    raise RuntimeError("No hay ticks en la rueda de prueba")
-asc={**params,"sortDir":"asc","pageSize":500}
+    req=urllib.request.Request(base+"?"+urllib.parse.urlencode(params),headers={"Accept":"application/json","User-Agent":"Seguimiento-FX-CEM2/1.0"})
+    try:
+        with urllib.request.urlopen(req,timeout=20) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        print("HTTP",e.code,e.read(400).decode(errors="replace"))
+        raise
+first=request(params)
+assert first["data"],"No hay operaciones"
+pages=(first["totalEntries"]+first["pageSize"]-1)//first["pageSize"]
+tail=request({**params,"page":pages}) if pages>1 else first
 allrows=[]
-for page in range(1,21):
-    asc["page"]=page
-    a=request(asc)
-    allrows.extend(a["data"])
-    if len(allrows)>=a["totalEntries"]: break
-assert allrows and len(allrows)==a["totalEntries"]
-latest=max(r["dateTime"] for r in allrows)
-assert max(r["dateTime"] for r in o["data"])==latest, "Orden descendente incorrecto"
-print("Ticks: orden descendente validado",day,symbol,"registros",len(allrows))
+for page in range(1,pages+1):
+    allrows.extend(request({**params,"page":page})["data"])
+assert len(allrows)==first["totalEntries"]
+assert max(r["dateTime"] for r in tail["data"])==max(r["dateTime"] for r in allrows), "Última operación ausente de la última página"
+print("Ticks: última página validada, operaciones",len(allrows),"páginas",pages)

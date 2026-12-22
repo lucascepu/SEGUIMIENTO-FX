@@ -18,12 +18,21 @@ export function contracts(date) {
   });
 }
 export async function lastTrade(symbol,date,now,fetcher=fetch) {
-  const params=new URLSearchParams({symbol,from:date+'T00:00:00.000Z',to:now.toISOString(),page:'1',pageSize:'3',sort:'dateTime',sortDir:'desc'});
-  const r=await fetcher(API+'?'+params,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(10000)});
-  if(!r.ok)throw Error('CEM2 HTTP '+r.status);
-  const o=await r.json();
-  if(!Array.isArray(o.data))throw Error('CEM2 response invalid');
-  const rows=o.data.filter(row=>row.symbol===symbol&&Number.isFinite(row.price)&&row.price>0&&typeof row.dateTime==='string'&&dayFormat.format(new Date(row.dateTime))===date&&Date.parse(row.dateTime)<=now.getTime());
+  const params=new URLSearchParams({symbol,from:date+'T00:00:00.000Z',to:now.toISOString(),page:'1',pageSize:'500'});
+  async function page(n){
+    params.set('page',String(n));
+    const r=await fetcher(API+'?'+params,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(10000)});
+    if(!r.ok)throw Error('CEM2 HTTP '+r.status);
+    const o=await r.json();
+    if(!Array.isArray(o.data)||!Number.isInteger(o.totalEntries)||o.totalEntries<0)throw Error('CEM2 response invalid');
+    return o;
+  }
+  const first=await page(1);
+  // CEM2 entrega orden cronológico por defecto (validado en la prueba de contrato).
+  // Evita descargar el universo de ticks: solo primera y última página.
+  const n=Math.ceil(first.totalEntries/(first.pageSize||500));
+  const tail=n>1?await page(n):first;
+  const rows=tail.data.filter(row=>row.symbol===symbol&&Number.isFinite(row.price)&&row.price>0&&typeof row.dateTime==='string'&&Number.isFinite(Date.parse(row.dateTime))&&dayFormat.format(new Date(row.dateTime))===date&&Date.parse(row.dateTime)<=now.getTime());
   const last=rows.sort((a,b)=>Date.parse(b.dateTime)-Date.parse(a.dateTime))[0];
   return last ? {ultimo:last.price,fechaHora:last.dateTime} : null;
 }

@@ -10,6 +10,8 @@ on:
     paths:
       - 'scripts/sync_futuros_a3.py'
       - 'tests/test_futuros_a3.py'
+      - 'tests/check_a3_ticks.py'
+      - 'api/futuros.js'
       - '.github/workflows/auto-update-futuros-a3.yml'
 concurrency:
   group: auto-update-fx
