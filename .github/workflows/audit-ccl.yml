@@ -8,50 +8,70 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 6
     steps:
-      - name: Consultar solo endpoints oficiales A3
+      - uses: actions/checkout@v4
+      - name: Comparar CCL diario representativo con serie existente, solo lectura
         run: |
           python3 - <<'PY'
-          import urllib.request, urllib.parse, urllib.error, json, datetime, calendar, time
-          BASE="https://apicem.matbarofex.com.ar"
-          def req(url, params=None):
-              if params: url += "?" + urllib.parse.urlencode(params)
+          import urllib.request, urllib.parse, json, datetime, calendar, re, statistics, math, time
+          BASE="https://apicem.matbarofex.com.ar/api/v2/spot-prices"
+          def pull(spot,first,last):
+              allrows=[]; total=None
+              for page in range(1,11):
+                  params={"spot":spot,"from":first,"to":last,"page":page,"pageSize":500}
+                  url=BASE+"?"+urllib.parse.urlencode(params)
+                  with urllib.request.urlopen(urllib.request.Request(url,headers={"Accept":"application/json","User-Agent":"Seguimiento-FX audit CCL/1.0"}),timeout=20) as r:
+                      o=json.load(r)
+                  rows=o["data"]; total=o["totalEntries"]
+                  if not isinstance(rows,list) or not isinstance(total,int): raise ValueError("Respuesta inválida")
+                  allrows+=rows
+                  if len(allrows)>=total: break
+                  if not rows: raise ValueError("Página incompleta")
+              if len(allrows)!=total: raise ValueError("Paginación incompleta")
+              return allrows
+          def log(k,o): print(k,json.dumps(o,ensure_ascii=False,separators=(",",":")),flush=True)
+          with open("index.html",encoding="utf-8") as f: h=f.read()
+          dates=json.loads(re.search(r"var hDatesMC\s*=\s*(\[[^;\n]+\])",h).group(1).replace("'",'"'))
+          values=json.loads(re.search(r"var hCCL\s*=\s*(\[[^;\n]+\])",h).group(1))
+          assert len(dates)==len(values) and len(set(dates))==len(dates)
+          base={d:v for d,v in zip(dates,values) if d.startswith("2026-") and isinstance(v,(int,float)) and math.isfinite(v) and v>0}
+          rows={}; rejected=[]
+          for m in range(1,13):
+              first=f"2026-{m:02d}-01"
+              last=f"2026-{m:02d}-{calendar.monthrange(2026,m)[1]:02d}" if m<12 else "2026-12-22"
+              a=pull("CCL",first,last)
+              log("MONTH_FETCH",{"month":m,"count":len(a),"first":a[:1],"last":a[-1:]})
+              for r in a:
+                  d=r["dateTime"][:10]
+                  if r["spot"]!="CCL" or not first<=d<=last or r.get("resolution")!="d" or not isinstance(r.get("price"),(int,float)) or not math.isfinite(r["price"]) or r["price"]<=0 or d in rows:
+                      raise ValueError("Registro inválido o duplicado: "+str(r))
+                  rows[d]=r
+                  if r.get("representativity") is not True: rejected.append(d)
+              time.sleep(.22)
+          def metric(arr):
+              if not arr: return {}
+              diff=[x["delta_pct"] for x in arr]; ab=[abs(x) for x in diff]
+              px=[abs(x["delta_ars"]) for x in arr]
+              return {"n":len(arr),"bias_pct":round(statistics.mean(diff),4),"mae_pct":round(statistics.mean(ab),4),"median_abs_pct":round(statistics.median(ab),4),"max_abs_pct":round(max(ab),4),"mae_ars":round(statistics.mean(px),4),"max_ars":round(max(px),4),"within_0.25_pct":sum(x<=.25 for x in ab),"within_0.5_pct":sum(x<=.5 for x in ab),"within_1_pct":sum(x<=1 for x in ab),"over_1_pct":sum(x>1 for x in ab)}
+          out=[];matched=[]
+          for m in range(1,13):
+              common=sorted(d for d in rows if d.startswith(f"2026-{m:02d}") and d in base and rows[d]["representativity"] is True)
+              data=[]
+              for d in common:
+                  a3=rows[d]["price"]; b=base[d]
+                  data.append({"date":d,"a3":a3,"ambito":b,"delta_ars":round(a3-b,4),"delta_pct":round(100*(a3/b-1),6)})
+              matched+=data
+              if len(data)>=5:
+                  sample=[data[round((len(data)-1)*i/4)] for i in range(5)]
+              else: sample=data
+              out+=sample
+              log("MONTH_COMPARE",{"month":m,"n_common":len(data),"sample":sample,"sample_metrics":metric(sample),"all_metrics":metric(data)})
+          log("AUDIT_TOTALS",{"a3_days":len(rows),"representative_days":len(rows)-len(rejected),"nonrepresentative":rejected,"base_days":len(base),"sample":metric(out),"all":metric(matched),"a3_no_local":[{"date":d,"a3":rows[d]["price"],"r":rows[d]["representativity"]} for d in sorted(set(rows)-set(base))],"local_no_a3":sorted(set(base)-set(rows)),"largest_sample":sorted(out,key=lambda x:abs(x["delta_pct"]),reverse=True)[:5],"largest_all":sorted(matched,key=lambda x:abs(x["delta_pct"]),reverse=True)[:5]})
+          for spot in ["CCL","CCL1","CCL2","CCL3"]:
               try:
-                  with urllib.request.urlopen(urllib.request.Request(url,headers={"Accept":"application/json","User-Agent":"Seguimiento-FX audit CCL/1.0"}),timeout=18) as r:
-                      body=r.read().decode()
-                      try: return (r.status,json.loads(body))
-                      except Exception: return (r.status,body[:200])
-              except urllib.error.HTTPError as e: return (e.code,e.read().decode()[:250])
-              except Exception as e: return (0,str(e)[:250])
-          def log(label,data):
-              print(label,json.dumps(data,ensure_ascii=False,separators=(",",":")),flush=True)
-          status,j=req("https://api.matbarofex.com.ar/v2/symbol/I.CCL")
-          log("INDEX_CCL",{"status":status,"body":j})
-          status,doc=req(BASE+"/swagger/v2/swagger.json")
-          log("SWAGGER_STATUS",status)
-          if isinstance(doc,dict):
-              for path in ["/api/v2/spots","/api/v2/spot-prices","/api/v2/products","/api/v2/files"]:
-                  p=doc.get("paths",{}).get(path,{}).get("get",{})
-                  log("PARAMS "+path,[{"name":x.get("name"),"description":x.get("description"),"schema":x.get("schema")} for x in p.get("parameters",[])])
-              schemas=doc.get("components",{}).get("schemas",{})
-              for k,v in schemas.items():
-                  if k.endswith(("SpotDto","SpotPriceDto","FileDto")): log("SCHEMA "+k,v)
-          def rows(j):
-              if isinstance(j,list): return j
-              if isinstance(j,dict):
-                  for k in ["data","spots","products","files","items","results"]:
-                      if isinstance(j.get(k),list): return j[k]
-              return []
-          def hit(x):
-              s=json.dumps(x,ensure_ascii=False).lower()
-              return ("ccl" in s or "contado con liquid" in s or "dólar cable" in s or "dolar cable" in s)
-          for route in ("spots","products"):
-              status,j=req(BASE+"/api/v2/"+route,{"page":1,"pageSize":500})
-              a=rows(j)
-              log("CATALOG_"+route,{"status":status,"keys":list(j) if isinstance(j,dict) else None,"size":len(a),"total":j.get("totalEntries") if isinstance(j,dict) else None,"first":a[:3],"CCL":[x for x in a if hit(x)],"other_names":a[:100] if route=="spots" else []})
-          status,j=req(BASE+"/api/v2/spot-prices",{"from":"2026-12-22","to":"2026-12-22","page":1,"pageSize":500})
-          a=rows(j)
-          log("DAILY_SPOT",{"status":status,"keys":list(j) if isinstance(j,dict) else None,"total":j.get("totalEntries") if isinstance(j,dict) else None,"first":a[:3],"CCL":[x for x in a if hit(x)],"err":j if not a else None})
+                  a=pull(spot,"2026-12-22","2026-12-23")
+                  log("LATEST_"+spot,a)
+              except Exception as e: log("LATEST_ERROR",str(e))
           
           PY
