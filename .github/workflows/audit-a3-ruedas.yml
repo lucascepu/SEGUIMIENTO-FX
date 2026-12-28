@@ -1,0 +1,67 @@
+name: Auditoría ruedas A3 - prueba aislada
+on:
+  push:
+    branches: [audit/a3-ruedas-2026-12-28]
+    paths: ['.github/workflows/audit-a3-ruedas.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Consultar datos públicos A3
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request, urllib.parse, collections, datetime
+          base="https://apicem.matbarofex.com.ar"
+          def get(path, params={}):
+              url=base+path+"?"+urllib.parse.urlencode(params)
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(url,headers={"User-Agent":"SeguimientoFX/1.0","Accept":"application/json"}),timeout=18) as r:
+                      return json.load(r)
+              except Exception as e:
+                  print("ERROR",path,params,str(e),flush=True); return {}
+          def rows(obj):
+              if isinstance(obj,list):return obj
+              for k in ["data","items","results","records"]:
+                  if isinstance(obj.get(k),list):return obj[k]
+              return []
+          def sample(obj):
+              print("response keys", list(obj) if isinstance(obj,dict) else "list", "rows",len(rows(obj)), "sample",json.dumps(rows(obj)[:1]),flush=True)
+          sw=get("/swagger/v2/swagger.json")
+          for p,v in sw.get("paths",{}).items():
+              if any(x in p.lower() for x in ("symbol","closing-prices","tick-prices")):
+                  print("DOC",p,json.dumps(v)[:6000],flush=True)
+          for key,value in sw.get("components",{}).get("schemas",{}).items():
+              if any(x in key.lower() for x in ("tick","closing","symbol")):print("SCHEMA",key,json.dumps(value)[:4000],flush=True)
+          for day in ["2026-12-23","2026-12-28"]:
+              obj=get("/api/v2/closing-prices",{"from":day,"to":day,"product":"DLR","page":1,"pageSize":500})
+              print("CLOSING",day);sample(obj)
+              for row in rows(obj):
+                  sym=str(row.get("symbol",""))
+                  if sym.startswith("DLR") and (len(sym)<=11 or sym.endswith("M")): print(json.dumps(row),flush=True)
+          obj=get("/api/v2/symbols",{"product":"DLR","page":1,"pageSize":500})
+          print("SYMBOLS");sample(obj)
+          for row in rows(obj):
+              if "DLR" in str(row) and ("122026" in str(row) or "DIC26" in str(row)):print(json.dumps(row),flush=True)
+          for sym in ["DLR122026","DLR122026M","DLR012027","DLR012027M"]:
+              allrows=[]; raw={}
+              for page in range(1,21):
+                  raw=get("/api/v2/tick-prices",{"symbol":sym,"from":"2026-12-28T00:00:00.000Z","to":"2026-12-28T16:47:59.999Z","page":page,"pageSize":500})
+                  r=rows(raw)
+                  if page==1: print("TICKS",sym);sample(raw)
+                  allrows+=r
+                  if len(r)<500:break
+              print("TICK SUMMARY",sym,"count",len(allrows),"last page",page,"first",json.dumps(allrows[:2]),"last",json.dumps(allrows[-2:]),flush=True)
+              if allrows:
+                  print("SYMBOL VALUES",collections.Counter(str(r.get("symbol")) for r in allrows),flush=True)
+                  for key in allrows[0]:
+                      vals=[r.get(key) for r in allrows]
+                      if any(x in key.lower() for x in ("quantity","volume","size","amount","qty","contracts")):
+                          nums=[x for x in vals if isinstance(x,(int,float))]
+                          print("VOLUME KEY",key,"total",sum(nums),"max",max(nums,default=0),">=1000 count",sum(x>=1000 for x in nums),flush=True)
+                      elif any(x in key.lower() for x in ("market","type","segment","session")):
+                          print("CATEGORY",key,collections.Counter(map(str,vals)).most_common(10),flush=True)
+          
+          PY
