@@ -1658,7 +1658,7 @@ window.BANDS_FEED_READY=(function(){
         col3='<td class="col-techo" style="padding:'+cp+';text-align:right;color:var(--txt2);white-space:nowrap"'+
               (band?' title="'+band.date+' · '+(band.official?'Oficial':'Proyectado')+'"':'')+'>'+
               (dist!=null?(Number(dist)>=0?'+':'')+dist+'%':'—')+
-              (band?'<div style="font-size:10px;color:var(--txt3);line-height:1.2">'+fmtFutTablePrice(band.techo,2)+'</div>':'')+'</td>';
+              (band?'<div style="font-size:10px;color:var(--txt3);line-height:1.2">'+fmtFutTablePrice(band.techo,1)+'</div>':'')+'</td>';
       } else {
         var fwdStr='—', tnaStr='—', temStr='—';
         if(t){
