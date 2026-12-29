@@ -1,0 +1,474 @@
+{
+  "audit_date": "2026-12-29",
+  "source": "A3 CEM2 /api/v2/closing-prices field settlement, product DLR canonical symbols",
+  "range": [
+    "2026-01-01",
+    "2026-12-28"
+  ],
+  "prior_blob": "76bdcbb5eea746bd1a335c957b7badd6b5d6f659",
+  "audit_run": 52453500050,
+  "policy": "Production uses only official A3 settlements returned for the queried dates. Prior nonmatching/unreturned observations are preserved here, not imputed. Historical volumes and ticks were not collected.",
+  "counts": {
+    "official_trading_dates": 237,
+    "official_contracts": 23,
+    "official_prices": 2842,
+    "added": 770,
+    "matched": 2067,
+    "replaced": 5,
+    "unconfirmed": 84
+  },
+  "replaced": [
+    {
+      "date": "2026-03-31",
+      "contract": "SEP 26",
+      "previous": 1579.5,
+      "official": 1565
+    },
+    {
+      "date": "2026-03-31",
+      "contract": "OCT 26",
+      "previous": 1613,
+      "official": 1600
+    },
+    {
+      "date": "2026-03-31",
+      "contract": "NOV 26",
+      "previous": 1646.5,
+      "official": 1633.5
+    },
+    {
+      "date": "2026-03-31",
+      "contract": "DIC 26",
+      "previous": 1680,
+      "official": 1667
+    },
+    {
+      "date": "2026-03-31",
+      "contract": "ENE 27",
+      "previous": 1714,
+      "official": 1701
+    }
+  ],
+  "unconfirmed": [
+    {
+      "date": "2026-02-17",
+      "contract": "SEP 26",
+      "previous": 1657
+    },
+    {
+      "date": "2026-02-17",
+      "contract": "OCT 26",
+      "previous": 1690
+    },
+    {
+      "date": "2026-02-17",
+      "contract": "NOV 26",
+      "previous": 1725
+    },
+    {
+      "date": "2026-02-17",
+      "contract": "DIC 26",
+      "previous": 1760
+    },
+    {
+      "date": "2026-03-23",
+      "contract": "SEP 26",
+      "previous": 1596
+    },
+    {
+      "date": "2026-03-23",
+      "contract": "OCT 26",
+      "previous": 1631
+    },
+    {
+      "date": "2026-03-23",
+      "contract": "NOV 26",
+      "previous": 1665
+    },
+    {
+      "date": "2026-03-23",
+      "contract": "DIC 26",
+      "previous": 1696
+    },
+    {
+      "date": "2026-03-23",
+      "contract": "ENE 27",
+      "previous": 1730
+    },
+    {
+      "date": "2026-03-24",
+      "contract": "SEP 26",
+      "previous": 1596
+    },
+    {
+      "date": "2026-03-24",
+      "contract": "OCT 26",
+      "previous": 1631
+    },
+    {
+      "date": "2026-03-24",
+      "contract": "NOV 26",
+      "previous": 1665
+    },
+    {
+      "date": "2026-03-24",
+      "contract": "DIC 26",
+      "previous": 1696
+    },
+    {
+      "date": "2026-03-24",
+      "contract": "ENE 27",
+      "previous": 1730
+    },
+    {
+      "date": "2026-04-02",
+      "contract": "SEP 26",
+      "previous": 1572
+    },
+    {
+      "date": "2026-04-02",
+      "contract": "OCT 26",
+      "previous": 1607
+    },
+    {
+      "date": "2026-04-02",
+      "contract": "NOV 26",
+      "previous": 1640.5
+    },
+    {
+      "date": "2026-04-02",
+      "contract": "DIC 26",
+      "previous": 1675
+    },
+    {
+      "date": "2026-04-02",
+      "contract": "ENE 27",
+      "previous": 1709
+    },
+    {
+      "date": "2026-04-02",
+      "contract": "FEB 27",
+      "previous": 1739
+    },
+    {
+      "date": "2026-05-01",
+      "contract": "SEP 26",
+      "previous": 1535
+    },
+    {
+      "date": "2026-05-01",
+      "contract": "OCT 26",
+      "previous": 1564.5
+    },
+    {
+      "date": "2026-05-01",
+      "contract": "NOV 26",
+      "previous": 1594.5
+    },
+    {
+      "date": "2026-05-01",
+      "contract": "DIC 26",
+      "previous": 1625
+    },
+    {
+      "date": "2026-05-01",
+      "contract": "ENE 27",
+      "previous": 1655
+    },
+    {
+      "date": "2026-05-01",
+      "contract": "FEB 27",
+      "previous": 1685
+    },
+    {
+      "date": "2026-05-01",
+      "contract": "MAR 27",
+      "previous": 1717
+    },
+    {
+      "date": "2026-06-15",
+      "contract": "SEP 26",
+      "previous": 1519.5
+    },
+    {
+      "date": "2026-06-15",
+      "contract": "OCT 26",
+      "previous": 1548.5
+    },
+    {
+      "date": "2026-06-15",
+      "contract": "NOV 26",
+      "previous": 1578.5
+    },
+    {
+      "date": "2026-06-15",
+      "contract": "DIC 26",
+      "previous": 1610.5
+    },
+    {
+      "date": "2026-06-15",
+      "contract": "ENE 27",
+      "previous": 1642
+    },
+    {
+      "date": "2026-06-15",
+      "contract": "FEB 27",
+      "previous": 1672.5
+    },
+    {
+      "date": "2026-06-15",
+      "contract": "MAR 27",
+      "previous": 1703.5
+    },
+    {
+      "date": "2026-06-15",
+      "contract": "ABR 27",
+      "previous": 1739
+    },
+    {
+      "date": "2026-07-09",
+      "contract": "SEP 26",
+      "previous": 1554
+    },
+    {
+      "date": "2026-07-09",
+      "contract": "OCT 26",
+      "previous": 1583.5
+    },
+    {
+      "date": "2026-07-09",
+      "contract": "NOV 26",
+      "previous": 1613.5
+    },
+    {
+      "date": "2026-07-09",
+      "contract": "DIC 26",
+      "previous": 1644.5
+    },
+    {
+      "date": "2026-07-09",
+      "contract": "ENE 27",
+      "previous": 1675.5
+    },
+    {
+      "date": "2026-07-09",
+      "contract": "FEB 27",
+      "previous": 1704.5
+    },
+    {
+      "date": "2026-07-09",
+      "contract": "MAR 27",
+      "previous": 1736
+    },
+    {
+      "date": "2026-07-09",
+      "contract": "ABR 27",
+      "previous": 1766
+    },
+    {
+      "date": "2026-07-09",
+      "contract": "MAY 27",
+      "previous": 1799
+    },
+    {
+      "date": "2026-07-09",
+      "contract": "JUN 27",
+      "previous": 1832
+    },
+    {
+      "date": "2026-07-10",
+      "contract": "SEP 26",
+      "previous": 1554
+    },
+    {
+      "date": "2026-07-10",
+      "contract": "OCT 26",
+      "previous": 1583.5
+    },
+    {
+      "date": "2026-07-10",
+      "contract": "NOV 26",
+      "previous": 1613.5
+    },
+    {
+      "date": "2026-07-10",
+      "contract": "DIC 26",
+      "previous": 1644.5
+    },
+    {
+      "date": "2026-07-10",
+      "contract": "ENE 27",
+      "previous": 1675.5
+    },
+    {
+      "date": "2026-07-10",
+      "contract": "FEB 27",
+      "previous": 1704.5
+    },
+    {
+      "date": "2026-07-10",
+      "contract": "MAR 27",
+      "previous": 1736
+    },
+    {
+      "date": "2026-07-10",
+      "contract": "ABR 27",
+      "previous": 1766
+    },
+    {
+      "date": "2026-07-10",
+      "contract": "MAY 27",
+      "previous": 1799
+    },
+    {
+      "date": "2026-07-10",
+      "contract": "JUN 27",
+      "previous": 1832
+    },
+    {
+      "date": "2026-08-17",
+      "contract": "SEP 26",
+      "previous": 1527.5
+    },
+    {
+      "date": "2026-08-17",
+      "contract": "OCT 26",
+      "previous": 1556
+    },
+    {
+      "date": "2026-08-17",
+      "contract": "NOV 26",
+      "previous": 1586.5
+    },
+    {
+      "date": "2026-08-17",
+      "contract": "DIC 26",
+      "previous": 1616.5
+    },
+    {
+      "date": "2026-08-17",
+      "contract": "ENE 27",
+      "previous": 1648
+    },
+    {
+      "date": "2026-08-17",
+      "contract": "FEB 27",
+      "previous": 1678
+    },
+    {
+      "date": "2026-08-17",
+      "contract": "MAR 27",
+      "previous": 1710
+    },
+    {
+      "date": "2026-08-17",
+      "contract": "ABR 27",
+      "previous": 1741
+    },
+    {
+      "date": "2026-08-17",
+      "contract": "MAY 27",
+      "previous": 1772
+    },
+    {
+      "date": "2026-08-17",
+      "contract": "JUN 27",
+      "previous": 1805
+    },
+    {
+      "date": "2026-08-17",
+      "contract": "JUL 27",
+      "previous": 1836
+    },
+    {
+      "date": "2026-11-09",
+      "contract": "DIC 26",
+      "previous": 1598.5
+    },
+    {
+      "date": "2026-11-09",
+      "contract": "ENE 27",
+      "previous": 1628
+    },
+    {
+      "date": "2026-11-09",
+      "contract": "FEB 27",
+      "previous": 1657
+    },
+    {
+      "date": "2026-11-09",
+      "contract": "MAR 27",
+      "previous": 1691
+    },
+    {
+      "date": "2026-11-09",
+      "contract": "ABR 27",
+      "previous": 1723
+    },
+    {
+      "date": "2026-11-09",
+      "contract": "MAY 27",
+      "previous": 1755
+    },
+    {
+      "date": "2026-11-09",
+      "contract": "JUN 27",
+      "previous": 1789
+    },
+    {
+      "date": "2026-11-09",
+      "contract": "JUL 27",
+      "previous": 1822
+    },
+    {
+      "date": "2026-11-09",
+      "contract": "AGO 27",
+      "previous": 1860
+    },
+    {
+      "date": "2026-11-10",
+      "contract": "DIC 26",
+      "previous": 1598.5
+    },
+    {
+      "date": "2026-11-10",
+      "contract": "ENE 27",
+      "previous": 1628
+    },
+    {
+      "date": "2026-11-10",
+      "contract": "FEB 27",
+      "previous": 1657
+    },
+    {
+      "date": "2026-11-10",
+      "contract": "MAR 27",
+      "previous": 1691
+    },
+    {
+      "date": "2026-11-10",
+      "contract": "ABR 27",
+      "previous": 1723
+    },
+    {
+      "date": "2026-11-10",
+      "contract": "MAY 27",
+      "previous": 1755
+    },
+    {
+      "date": "2026-11-10",
+      "contract": "JUN 27",
+      "previous": 1789
+    },
+    {
+      "date": "2026-11-10",
+      "contract": "JUL 27",
+      "previous": 1822
+    },
+    {
+      "date": "2026-11-10",
+      "contract": "AGO 27",
+      "previous": 1860
+    }
+  ]
+}

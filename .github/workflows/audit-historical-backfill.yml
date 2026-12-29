@@ -1,0 +1,22 @@
+name: Validate historical A3 reconciliation
+on:
+  pull_request:
+    paths:
+      - 'futurosHistorico.json'
+      - 'data/futuros-historical-audit-2026-12-29.json'
+      - 'tests/test_historical_backfill.py'
+      - '.github/workflows/audit-historical-backfill.yml'
+  push:
+    branches: [fix/historico-a3-2026]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_*.py'
+      - run: node tests/test_futuros_vencimientos.mjs
