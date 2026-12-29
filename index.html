@@ -600,7 +600,7 @@ window.BANDS_FEED_READY=(function(){
         <span id="futLiveTime" style="font-size:9px;color:var(--txt3);font-weight:400"></span>
       </div>
       <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;overflow:hidden" id="futTableBox">
-        <table id="futTableEl" style="border-collapse:collapse;font-size:12px;width:100%;table-layout:fixed">
+        <table id="futTableEl" style="border-collapse:collapse;font-size:12px;width:100%;table-layout:fixed;font-variant-numeric:tabular-nums">
           <colgroup>
             <col style="width:22%">
             <col style="width:26%">
@@ -623,7 +623,7 @@ window.BANDS_FEED_READY=(function(){
       <!-- Nota fuente -->
       <div style="font-size:10px;color:var(--txt3);margin-top:8px;line-height:1.5" id="futNota">
         <span id="futSourceLine">Cierre ROFEX 15 dic 2026 · respaldo manual</span><br>
-        REM: promedio mensual; futuros: precio al vencimiento. Techo y brecha: REM Tracker, fecha exacta del contrato.<br>
+        Precios en ARS/USD. REM: promedio mensual; futuros: precio al vencimiento. Techo y brecha: REM Tracker, fecha exacta del contrato.<br>
         <span id="futSpotLine"></span> · Volumen de ajuste en contratos. En rueda se indica la hora de cada operación disponible.<br>
         TNA = ((Futuro/Spot)−1) × 365/días · TEM = ((Futuro/Spot)^(30/días)−1). Vencimientos oficiales de A3 (CEM2). Sin fecha o banda diaria verificable, se muestra —.
       </div>
@@ -1256,6 +1256,14 @@ window.BANDS_FEED_READY=(function(){
 
   function fmt$(v){ return v==null?'—':'$'+Math.round(v).toLocaleString('es-AR'); }
 
+  /* BEGIN FUT_TABLE_FORMAT */
+  function fmtFutTablePrice(v, decimals){
+    return v==null||!Number.isFinite(v)?'—':v.toLocaleString('es-AR',{
+      minimumFractionDigits:decimals,maximumFractionDigits:decimals
+    });
+  }
+  /* END FUT_TABLE_FORMAT */
+
   var _fs = {}; /* estado compartido de FUTUROS: se llena en renderFut(), lo usa renderFutTable() */
 
   function renderFut(){
@@ -1530,7 +1538,7 @@ window.BANDS_FEED_READY=(function(){
 
       var elUV=document.getElementById('futMValUlt');
       var elUS=document.getElementById('futMSubUlt');
-      if(elUV) elUV.textContent = dic ? fmt$(dic.fut) : '—';
+      if(elUV) elUV.textContent = dic ? '$'+fmtFutTablePrice(dic.fut,1) : '—';
       if(elUS) elUS.textContent = dic ? (dic.dias+' días al venc.') : '—';
 
       var elFV=document.getElementById('futMValFwd');
@@ -1644,13 +1652,13 @@ window.BANDS_FEED_READY=(function(){
         var dist  = (fut!=null && techo!=null) ? ((techo/fut-1)*100).toFixed(1) : null;
         var spVal = spPct!=null ? parseFloat(spPct) : 0;
         var spCol = spPct==null?'var(--txt3)': spVal<0?'var(--teal)':'var(--coral)';
-        col1='<td style="padding:'+cp+';text-align:right;color:var(--txt2);white-space:nowrap;">'+fmt$(rem)+'</td>';
+        col1='<td style="padding:'+cp+';text-align:right;color:var(--txt2);white-space:nowrap;">'+fmtFutTablePrice(rem,1)+'</td>';
         col2='<td style="padding:'+cp+';text-align:right;font-weight:700;color:'+spCol+';white-space:nowrap">'+
               (spPct!=null?(spVal>0?'+':'')+spPct+'%':'—')+'</td>';
         col3='<td class="col-techo" style="padding:'+cp+';text-align:right;color:var(--txt2);white-space:nowrap"'+
               (band?' title="'+band.date+' · '+(band.official?'Oficial':'Proyectado')+'"':'')+'>'+
               (dist!=null?(Number(dist)>=0?'+':'')+dist+'%':'—')+
-              (band?'<div style="font-size:10px;color:var(--txt3);line-height:1.2">'+fmt$(band.techo)+'</div>':'')+'</td>';
+              (band?'<div style="font-size:10px;color:var(--txt3);line-height:1.2">'+fmtFutTablePrice(band.techo,2)+'</div>':'')+'</td>';
       } else {
         var fwdStr='—', tnaStr='—', temStr='—';
         if(t){
@@ -1672,7 +1680,7 @@ window.BANDS_FEED_READY=(function(){
         '</div></td>';
       tr.innerHTML=
         mesCell+
-        '<td style="padding:'+cp+';text-align:right;color:var(--txt);font-weight:500;white-space:nowrap">'+fmt$(fut)+'</td>'+
+        '<td style="padding:'+cp+';text-align:right;color:var(--txt);font-weight:500;white-space:nowrap">'+fmtFutTablePrice(fut,1)+'</td>'+
         col1+col2+col3;
       tbody.appendChild(tr);
     });

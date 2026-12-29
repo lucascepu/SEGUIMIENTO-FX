@@ -44,3 +44,19 @@ if(process.argv[2]){
     // No completar fechas sin publicación. Se admite un hueco explícito si el feed aún no cubre el horizonte.
 }
 console.log('Validado: fecha exacta, prioridad oficial, proyección, fecha ausente y vencimiento del día.');
+
+const formatCtx=vm.createContext({});
+vm.runInContext(html.split('/* BEGIN FUT_TABLE_FORMAT */')[1].split('/* END FUT_TABLE_FORMAT */')[0],formatCtx);
+const fmt=formatCtx.fmtFutTablePrice;
+assert.equal(fmt(1628,1),'1.628,0');
+assert.equal(fmt(1693.5,1),'1.693,5');
+assert.equal(fmt(1616,1),'1.616,0');
+assert.equal(fmt(2031.45,2),'2.031,45');
+assert.equal(fmt(2030,2),'2.030,00');
+assert.equal(fmt(null,1),'—');
+assert.equal(fmt(NaN,1),'—');
+assert.ok(html.includes('fmtFutTablePrice(fut,1)'));
+assert.ok(html.includes('fmtFutTablePrice(rem,1)'));
+assert.ok(html.includes('fmtFutTablePrice(band.techo,2)'));
+assert.ok(html.includes('Precios en ARS/USD.'));
+console.log('Validado: formato fijo de precios de futuros y REM, techo exacto a dos decimales, sin símbolo repetido.');
