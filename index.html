@@ -600,7 +600,7 @@ window.BANDS_FEED_READY=(function(){
         <span id="futLiveTime" style="font-size:9px;color:var(--txt3);font-weight:400"></span>
       </div>
       <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;overflow:hidden" id="futTableBox">
-        <table id="futTableEl" style="border-collapse:collapse;font-size:12px;width:100%;table-layout:fixed">
+        <table id="futTableEl" style="border-collapse:collapse;font-size:12px;width:100%;table-layout:fixed;font-variant-numeric:tabular-nums">
           <colgroup>
             <col style="width:22%">
             <col style="width:26%">
@@ -623,7 +623,7 @@ window.BANDS_FEED_READY=(function(){
       <!-- Nota fuente -->
       <div style="font-size:10px;color:var(--txt3);margin-top:8px;line-height:1.5" id="futNota">
         <span id="futSourceLine">Cierre ROFEX 15 dic 2026 · respaldo manual</span><br>
-        REM: promedio mensual; futuros: precio al vencimiento. Techo y brecha: REM Tracker, fecha exacta del contrato.<br>
+        Precios en ARS/USD. REM: promedio mensual; futuros: precio al vencimiento. Techo y brecha: REM Tracker, fecha exacta del contrato.<br>
         <span id="futSpotLine"></span> · Volumen de ajuste en contratos. En rueda se indica la hora de cada operación disponible.<br>
         TNA = ((Futuro/Spot)−1) × 365/días · TEM = ((Futuro/Spot)^(30/días)−1). Vencimientos oficiales de A3 (CEM2). Sin fecha o banda diaria verificable, se muestra —.
       </div>
@@ -1256,6 +1256,14 @@ window.BANDS_FEED_READY=(function(){
 
   function fmt$(v){ return v==null?'—':'$'+Math.round(v).toLocaleString('es-AR'); }
 
+  /* BEGIN FUT_TABLE_FORMAT */
+  function fmtFutTablePrice(v, decimals){
+    return v==null||!Number.isFinite(v)?'—':v.toLocaleString('es-AR',{
+      minimumFractionDigits:decimals,maximumFractionDigits:decimals
+    });
+  }
+  /* END FUT_TABLE_FORMAT */
+
   var _fs = {}; /* estado compartido de FUTUROS: se llena en renderFut(), lo usa renderFutTable() */
 
   function renderFut(){
@@ -1530,7 +1538,2021 @@ window.BANDS_FEED_READY=(function(){
 
       var elUV=document.getElementById('futMValUlt');
       var elUS=document.getElementById('futMSubUlt');
-      if(elUV) elUV.textContent = dic ? fmt$(dic.fut) : '—';
+      if(elUV) elUV.textContent = dic ? '
+      if(elUS) elUS.textContent = dic ? (dic.dias+' días al venc.') : '—';
+
+      var elFV=document.getElementById('futMValFwd');
+      if(elFV){
+        if(dic && siopel){
+          var fwd=((dic.fut/siopel-1)*100);
+          elFV.textContent=(fwd>=0?'+':'')+fwd.toFixed(1)+'%';
+        } else elFV.textContent='—';
+      }
+
+      var elTV=document.getElementById('futMValTna');
+      if(elTV) elTV.textContent = dic ? ((dic.tna>=0?'+':'')+dic.tna.toFixed(2)+'%') : '—';
+    })();
+
+    /* ── Insight cuantitativo ── */
+    var ins=document.getElementById('futInsight');
+    var spreadsAll=[];
+    KEYS.forEach(function(k,i){
+      if(futs[i]!=null && rems[i]!=null) spreadsAll.push(((futs[i]/rems[i]-1)*100));
+    });
+    if(ins && spreadsAll.length>=2){
+      var first=spreadsAll[0].toFixed(1), last2=spreadsAll[spreadsAll.length-1].toFixed(1);
+      var diff=(last2-first).toFixed(1);
+      var avg=(spreadsAll.reduce(function(a,b){return a+b;},0)/spreadsAll.length).toFixed(1);
+      var maxSp=Math.max.apply(null,spreadsAll).toFixed(1);
+      var maxMes=KEYS[spreadsAll.indexOf(Math.max.apply(null,spreadsAll))];
+      var crossoverIdx=-1;
+      for(var i=1;i<spreadsAll.length;i++){ if(spreadsAll[i-1]>0 && spreadsAll[i]<=0){ crossoverIdx=i; break; } }
+      var msg='';
+      if(crossoverIdx>=0){
+        var crossMes=KEYS[crossoverIdx];
+        msg='La prima implícita del mercado cae '+(Math.abs(parseFloat(diff)).toFixed(1))+'pp entre '+KEYS[0]+' ('+
+            (first>0?'+':'')+first+'%) y '+KEYS[spreadsAll.length-1]+' ('+last2+'%). '+
+            'El spread pasa a negativo en '+crossMes+': el mercado converge al consenso del REM.';
+      } else if(last2>0 && first>0){
+        msg='El mercado se mantiene por encima del REM en los horizontes comparables. '+
+            'Spread promedio: +'+avg+'%. Spread máximo: +'+maxSp+'% en '+maxMes+'.';
+      } else if(last2<0 && first<0){
+        msg='El REM supera a la curva de futuros en todos los contratos. '+
+            'Spread promedio: '+avg+'%.';
+      } else {
+        msg='Spread promedio '+KEYS[0]+'–'+KEYS[KEYS.length-1]+': '+(parseFloat(avg)>0?'+':'')+avg+'%. '+
+            'Spread máximo: +'+maxSp+'% en '+maxMes+'.';
+      }
+      ins.textContent=msg;
+    }
+  } /* fin renderFut */
+
+  function renderFutTable(){
+    var KEYS=_fs.KEYS, futs=_fs.futs, rems=_fs.rems, techos=_fs.techos, tasas=_fs.tasas, fmt$=_fs.fmt$, siopel=_fs.siopel;
+    if(!KEYS) return;
+    var tbody = document.getElementById('futTbody');
+    if(!tbody) return;
+
+    /* Encabezados según el grupo elegido */
+    var thead1=document.getElementById('thCol1'), thead2=document.getElementById('thCol2'), thead3=document.getElementById('thCol3');
+    if(futColGroup==='a'){
+      if(thead1){ thead1.textContent='REM'; thead1.style.color='var(--amber)'; }
+      if(thead2){ thead2.textContent='SPREAD'; thead2.style.color='var(--txt3)'; }
+      if(thead3){ thead3.textContent='TECHO'; thead3.style.color='var(--txt3)'; thead3.className='col-techo'; }
+    } else {
+      if(thead1){ thead1.textContent='FORWARD'; thead1.style.color='var(--txt3)'; }
+      if(thead2){ thead2.textContent='TNA'; thead2.style.color='var(--txt3)'; }
+      if(thead3){ thead3.textContent='TEM'; thead3.style.color='var(--txt3)'; thead3.className=''; }
+    }
+
+    tbody.innerHTML='';
+    var tnaVals = tasas.filter(function(t){return t;}).map(function(t){return t.tna;});
+    var temVals = tasas.filter(function(t){return t;}).map(function(t){return t.tem;});
+    var temMin = temVals.length ? Math.min.apply(null,temVals) : 0;
+    var temMax = temVals.length ? Math.max.apply(null,temVals) : 0;
+    function temColor(v){
+      if(temMax===temMin) return 'var(--green)';
+      var t = (v - temMin) / (temMax - temMin);
+      var g1=[110,127,141], g2=[63,185,80];
+      var r = Math.round(g1[0]+(g2[0]-g1[0])*t);
+      var g = Math.round(g1[1]+(g2[1]-g1[1])*t);
+      var b = Math.round(g1[2]+(g2[2]-g1[2])*t);
+      return 'rgb('+r+','+g+','+b+')';
+    }
+    var tnaMin = tnaVals.length ? Math.min.apply(null,tnaVals) : 0;
+    var tnaMax = tnaVals.length ? Math.max.apply(null,tnaVals) : 0;
+    function tnaColor(v){
+      /* Interpola entre gris (TNA mas baja) y verde (TNA mas alta) segun posicion relativa */
+      if(tnaMax===tnaMin) return 'var(--green)';
+      var t = (v - tnaMin) / (tnaMax - tnaMin); /* 0..1 */
+      var g1=[110,127,141], g2=[63,185,80]; /* --txt3 -> --green */
+      var r = Math.round(g1[0]+(g2[0]-g1[0])*t);
+      var g = Math.round(g1[1]+(g2[1]-g1[1])*t);
+      var b = Math.round(g1[2]+(g2[2]-g1[2])*t);
+      return 'rgb('+r+','+g+','+b+')';
+    }
+    KEYS.forEach(function(k,i){
+      var fut=futs[i], rem=rems[i], techo=techos[i], band=_fs.bandasVto[i];
+      var t = tasas[i];
+      var isMob=window.innerWidth<600, cp=isMob?'6px 8px':'8px 12px';
+      var tr=document.createElement('tr');
+      var isFocused = (futFocus===k);
+      var isDimmed  = (futFocus && !isFocused);
+      tr.style.borderBottom='1px solid var(--border)';
+      tr.style.cursor='pointer';
+      tr.style.opacity = isDimmed ? '0.35' : '1';
+      tr.style.background = isFocused ? 'rgba(120,174,222,.12)' : '';
+      tr.style.transition = 'opacity .15s, background .15s';
+      tr.onmouseover=function(){ if(!isFocused) this.style.background='var(--bg-hover)'; };
+      tr.onmouseout=function(){ this.style.background = isFocused ? 'rgba(120,174,222,.12)' : ''; };
+      tr.onclick=function(){ toggleFocus(k); };
+      var col1,col2,col3;
+      if(futColGroup==='a'){
+        var spPct = (fut!=null && rem!=null) ? ((fut/rem-1)*100).toFixed(1) : null;
+        var dist  = (fut!=null && techo!=null) ? ((techo/fut-1)*100).toFixed(1) : null;
+        var spVal = spPct!=null ? parseFloat(spPct) : 0;
+        var spCol = spPct==null?'var(--txt3)': spVal<0?'var(--teal)':'var(--coral)';
+        col1='<td style="padding:'+cp+';text-align:right;color:var(--txt2);white-space:nowrap;">'+fmtFutTablePrice(rem,1)+'</td>';
+        col2='<td style="padding:'+cp+';text-align:right;font-weight:700;color:'+spCol+';white-space:nowrap">'+
+              (spPct!=null?(spVal>0?'+':'')+spPct+'%':'—')+'</td>';
+        col3='<td class="col-techo" style="padding:'+cp+';text-align:right;color:var(--txt2);white-space:nowrap"'+
+              (band?' title="'+band.date+' · '+(band.official?'Oficial':'Proyectado')+'"':'')+'>'+
+              (dist!=null?(Number(dist)>=0?'+':'')+dist+'%':'—')+
+              (band?'<div style="font-size:10px;color:var(--txt3);line-height:1.2">'+fmtFutTablePrice(band.techo,2)+'</div>':'')+'</td>';
+      } else {
+        var fwdStr='—', tnaStr='—', temStr='—';
+        if(t){
+          var fwdVal = ((t.fut/siopel)-1)*100;
+          fwdStr = (fwdVal >= 0 ? '+' : '') + fwdVal.toFixed(1) + '%';
+          tnaStr = (t.tna >= 0 ? '+' : '') + t.tna.toFixed(2) + '%';
+          temStr = (t.tem >= 0 ? '+' : '') + t.tem.toFixed(1) + '%';
+        }
+        col1='<td style="padding:'+cp+';text-align:right;color:var(--txt);font-weight:600;white-space:nowrap">'+fwdStr+'</td>';
+        col2='<td style="padding:'+cp+';text-align:right;font-weight:700;color:'+(t?tnaColor(t.tna):'var(--txt3)')+';white-space:nowrap">'+tnaStr+'</td>';
+        col3='<td style="padding:'+cp+';text-align:right;font-weight:700;color:'+(t?temColor(t.tem):'var(--txt3)')+';white-space:nowrap">'+temStr+'</td>';
+      }
+      var exp=FUT_EXPIRY[k],days=expiryDays(exp,futLiveDate||FUT_CLOSE_DATE);
+      var mesCell = '<td style="padding:'+cp+';color:var(--txt);font-weight:600;white-space:nowrap">'+k+(isFocused?' 🔍':'')+
+        '<div style="font-weight:400;font-size:10px;color:var(--txt3);margin-top:1px">'+
+        (exp?'Vto. '+exp.slice(8,10)+'/'+exp.slice(5,7)+(days!=null?' · '+days+'d':''):'Vto. sin dato')+
+        '</div><div style="font-weight:400;font-size:10px;color:var(--txt3);line-height:1.2">'+
+        (futLiveDate?(futLiveQuotes[k]?'Op. '+futTime(futLiveQuotes[k].fechaHora):'Ajuste '+FUT_CLOSE_DATE.slice(5)):'Vol. '+(FUT_CLOSE_VOLUME[k]==null?'—':FUT_CLOSE_VOLUME[k].toLocaleString('es-AR')))+
+        '</div></td>';
+      tr.innerHTML=
+        mesCell+
+        '<td style="padding:'+cp+';text-align:right;color:var(--txt);font-weight:500;white-space:nowrap">'+fmtFutTablePrice(fut,1)+'</td>'+
+        col1+col2+col3;
+      tbody.appendChild(tr);
+    });
+
+    /* Agrandar el gráfico para igualar el alto natural de la tabla (sin scroll en la tabla) */
+    requestAnimationFrame(function(){
+      var tBox=document.getElementById('futTableBox'), cBox=document.getElementById('futChartBox');
+      if(tBox && cBox && tBox.scrollHeight>0){ cBox.style.height = tBox.scrollHeight+'px'; }
+    });
+  }
+
+
+
+
+
+  lri=hS.reduce(function(mx,s,i){return s!=null?i:mx;},-1);
+
+  /* ── pSCA dinámico: "mantiene brecha actual" — se recalcula cada día ── */
+  (function(){
+    if(lri<0||brechaVals[lri]==null) return;
+    var bf=1+brechaVals[lri]/100;   /* factor: e.g. 1.2143 para 21.43% */
+    /* Proj ia = 25 (primer índice de hoy en el chart de proyección) */
+    /* projIa dinámico: pMay(4) + sSiopelActual (jun-2026 en adelante) — apunta al día de hoy */
+    var projIa=3+sSiopelActual.length;
+
+    /* Prom. 6M actual para pA ("prom. 6M rolling") */
+    var roll6M=computeRolling(126);
+    var avg6M=roll6M[lri]||17;           /* % brecha promedio 6M */
+    var bf6M=1+avg6M/100;
+
+    /* Limpiar TODOS los escenarios < projIa (zona de datos reales) */
+    for(var i=0;i<projIa;i++){
+      pSCA[i]=null; pSCB[i]=null; pSCC[i]=null; pA[i]=null;
+    }
+
+    /* pSCA: mantiene brecha ACTUAL (dinámica) */
+    for(var i=projIa;i<pT.length;i++)
+      pSCA[i]=(pT[i]!=null)?Math.round(pT[i]/bf):null;
+
+    /* pA: mantiene brecha PROM. 6M (dinámica — antes hardcodeada en 1.157) */
+    for(var i=projIa;i<pT.length;i++)
+      pA[i]=(pT[i]!=null)?Math.round(pT[i]/bf6M):null;
+
+    /* pSCC: brecha fija 5% (dinámica — antes estática) */
+    for(var i=projIa;i<pT.length;i++)
+      pSCC[i]=(pT[i]!=null)?Math.round(pT[i]/1.05):null;
+  })();
+  /* ── MTD + YTD en card SIOPEL ── */
+  (function(){
+    if(lri<=0||!hDates[lri]||hS[lri]==null) return;
+    var curVal=hS[lri];
+    function ymParts(iso){ var p=iso.split('-'); return {y:+p[0],m:+p[1]-1}; }
+    var cur=ymParts(hDates[lri]);
+    var prevM=cur.m-1, prevY=cur.y;
+    if(prevM<0){ prevM=11; prevY--; }
+    var pmIdx=-1;
+    for(var i=lri-1;i>=0;i--){
+      if(!hDates[i]) continue;
+      var p=ymParts(hDates[i]);
+      if(p.y===prevY && p.m===prevM){ pmIdx=i; break; }
+    }
+    var ytdIdx=IDX_2026-1;
+    /* monthlySiopelSub ya no existe en Bloomberg layout — seguir de todas formas */
+    var el=document.getElementById('monthlySiopelSub');
+    var parts=[];
+    if(pmIdx>=0 && hS[pmIdx]!=null){
+      var mtd=+((curVal-hS[pmIdx])/hS[pmIdx]*100).toFixed(2);
+      parts.push('<span style="color:var(--txt3);font-size:9px;letter-spacing:.04em">MTD</span> '+
+        '<span class="'+(mtd>=0?'dUp':'dDn')+'" style="font-size:11px;font-weight:600">'+(mtd>=0?'+':'')+mtd.toFixed(2)+'%</span>');
+    }
+    if(ytdIdx>=0 && hS[ytdIdx]!=null){
+      var ytd=+((curVal-hS[ytdIdx])/hS[ytdIdx]*100).toFixed(2);
+      parts.push('<span style="color:var(--txt3);font-size:9px;letter-spacing:.04em">YTD</span> '+
+        '<span class="'+(ytd>=0?'dUp':'dDn')+'" style="font-size:11px;font-weight:600">'+(ytd>=0?'+':'')+ytd.toFixed(2)+'%</span>');
+    }
+    /* Hero card: set MTD and YTD in separate elements */
+    var elMTD=document.getElementById('mtdSiopelVal');
+    var elYTD=document.getElementById('ytdSiopelVal');
+    var elMonth=document.getElementById('mtdLabel');
+    if(parts.length>=1 && elMTD){
+      /* extract plain % from first part */
+      var mtdMatch=parts[0].match(/([-+][\d.]+%)/);
+      if(mtdMatch) elMTD.innerHTML=mtdMatch[1];
+    }
+    if(parts.length>=2 && elYTD){
+      var ytdMatch=parts[1].match(/([-+][\d.]+%)/);
+      if(ytdMatch) elYTD.innerHTML=ytdMatch[1];
+    }
+    /* Update month label */
+    if(elMonth){
+      var meses2=['','ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+      elMonth.textContent='MTD '+meses2[cur.m+1]||'MTD';
+    }
+    /* Also keep monthlySiopelSub if it exists */
+    if(el) el.innerHTML=parts.join('<span style="color:var(--txt3);margin:0 5px">·</span>');
+  })();
+  var curBr=(lri>=0&&hT[lri]!=null)?Math.round((hT[lri]-hS[lri])/hS[lri]*1000)/10:null;
+  var curRef=new Array(NH).fill(curBr);
+  var bPt=N(NH); if(lri>=0)bPt[lri]=7;
+
+  var mode='hist';
+  var viewGranularity='daily'; /* 'daily' | 'monthly' -- solo aplica con curPeriod==='all' */
+  var showTechoSiopel=false; /* toggle "Techo BCRA" en el gráfico principal SIOPEL -- apagado por defecto */
+
+  function monthlyAgg(valsArr){
+    /* Agrupa por mes calendario usando hDates; toma el ULTIMO valor no-null DE ESE MES.
+       Si un mes no tiene ningun dato real propio (ej. meses futuros sin cargar), se omite
+       por completo -- no se arrastra el valor del mes anterior. Devuelve tambien el indice
+       diario representativo de cada mes (idxs), para poder samplear series correlacionadas
+       (ej. Techo) exactamente en esas mismas fechas, en vez de recalcular su propia cobertura
+       (que puede ser mas larga -- el techo BCRA es un valor proyectado, no depende de datos reales). */
+    var out={labels:[],vals:[],idxs:[]};
+    var curKey=null, curVal=null, curLbl=null, curHasReal=false, curIdx=null;
+    var MESES=['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'];
+    for(var i=0;i<hDates.length;i++){
+      var d=hDates[i];
+      if(!d) continue;
+      var key=d.slice(0,7); /* 'YYYY-MM' */
+      if(curKey!==null && key!==curKey){
+        if(curHasReal){ out.labels.push(curLbl); out.vals.push(curVal); out.idxs.push(curIdx); }
+        curVal=null; curHasReal=false; curIdx=null;
+      }
+      if(key!==curKey){
+        curKey=key;
+        var y=d.slice(2,4), m=parseInt(d.slice(5,7),10)-1;
+        curLbl=MESES[m]+' '+y;
+      }
+      if(valsArr[i]!=null){ curVal=valsArr[i]; curHasReal=true; curIdx=i; }
+    }
+    if(curKey!==null && curHasReal){ out.labels.push(curLbl); out.vals.push(curVal); out.idxs.push(curIdx); }
+    return out;
+  }
+  function sampleAt(valsArr, idxs){
+    /* Lee valsArr en los indices dados -- para series correlacionadas (Techo, promedio)
+       que no deben definir su propia cobertura de meses, sino heredar la de SIOPEL/Brecha */
+    return idxs.map(function(i){ return valsArr[i]; });
+  }
+
+  window.setGranularity=function(g){
+    viewGranularity=g;
+    var bD=document.getElementById('btnGranD'), bM=document.getElementById('btnGranM');
+    if(bD){ bD.style.background=g==='daily'?'var(--accent)':'var(--bg-card)'; bD.style.color=g==='daily'?'#0d1117':'var(--txt3)'; }
+    if(bM){ bM.style.background=g==='monthly'?'var(--accent)':'var(--bg-card)'; bM.style.color=g==='monthly'?'#0d1117':'var(--txt3)'; }
+    window.sw(mode);
+  };
+
+  /* ── ZONES PLUGIN ── */
+  var zPlug={id:'z', beforeDraw:function(c){
+    var ctx=c.ctx, ca=c.chartArea, xs=c.scales.x;
+    try{
+      /* ia: indice de "hoy" para la linea divisoria -- ANTES era un indice fijo
+         escrito a mano (347) que coincidia con hoy solo por casualidad (mismo tipo
+         de bug que IDX_HIST_END, ver auditoria). Ahora se recalcula solo. */
+      var _lriHoy = hS.reduce(function(mx,v,i){return v!=null?i:mx;},-1);
+      var ia=mode==='proj'?55:(_lriHoy>=0?_lriHoy:347), ib=ia;
+      var xA=(xs.getPixelForValue(ia)+xs.getPixelForValue(ib))/2;
+      var xB = (mode==='proj') ? (xs.getPixelForValue(31)+xs.getPixelForValue(32))/2 : null;
+      var tooClose = (xB!==null && Math.abs(xA-xB) < 55);
+      ctx.save();
+      ctx.fillStyle='rgba(255,255,255,.04)';
+      ctx.fillRect(xA,ca.top,ca.right-xA,ca.bottom-ca.top);
+      ctx.strokeStyle='rgba(255,255,255,.18)';
+      ctx.setLineDash([4,3]); ctx.lineWidth=1;
+      ctx.beginPath(); ctx.moveTo(xA,ca.top); ctx.lineTo(xA,ca.bottom); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font='9px Inter,system-ui'; ctx.fillStyle='rgba(255,255,255,.45)';
+      /* Fecha de "hoy" en el label -- ANTES 'ib-SEP' escrito literal, ahora se arma
+         con hDates[_lriHoy] real, mismo formato D-MES */
+      var MESES3=['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'];
+      var hoyLbl = (_lriHoy>=0 && hDates[_lriHoy]) ?
+        (parseInt(hDates[_lriHoy].slice(8,10),10)+'-'+MESES3[parseInt(hDates[_lriHoy].slice(5,7),10)-1]) : '21-SEP';
+      ctx.textAlign='right'; ctx.fillText(hoyLbl+' ←',xA-3,ca.top+13);
+      /* Si la linea divisoria queda muy cerca del borde derecho (tipico en mobile,
+         donde el margen de IDX_HIST_END se ve mucho mas angosto en pixeles), el
+         texto '→ sin SIOPEL' se corta -- si no entra, se dibuja arriba de la linea
+         en vez de al costado */
+      var textoDer = tooClose ? '→ proyección' : (window._hayProvisorio ? '→ provisorio' : '→ sin SIOPEL');
+      var anchoTexto = ctx.measureText(textoDer).width;
+      if(xA+3+anchoTexto > ca.right-2){
+        ctx.textAlign='right';
+        ctx.fillText(textoDer,xA-3,ca.top+26);
+      } else {
+        ctx.textAlign='left';
+        ctx.fillText(textoDer,xA+3,ca.top+13);
+      }
+      if(mode==='proj' && !tooClose){
+        ctx.strokeStyle='rgba(255,255,255,.32)';
+        ctx.setLineDash([6,3]); ctx.lineWidth=1.5;
+        ctx.beginPath(); ctx.moveTo(xB,ca.top); ctx.lineTo(xB,ca.bottom); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle='rgba(255,255,255,.45)';
+        ctx.textAlign='right'; ctx.fillText('JUN ←',xB-3,ca.top+13);
+        ctx.textAlign='left';  ctx.fillText('→ proy. ago-dic',xB+3,ca.top+13);
+      }
+      ctx.restore();
+    }catch(e){}
+  },
+  afterDraw:function(c){
+    if(!c.chartArea||!c.canvas)return;
+    var ca=c.chartArea, cv=c.canvas;
+    var cssH=cv.getBoundingClientRect().height||cv.offsetHeight||400;
+    /* if ca.bottom < cssH → already CSS pixels; else canvas pixels → convert */
+    _caBottom=(ca.bottom<cssH)?ca.bottom:(ca.bottom*cssH/cv.height);
+  }
+  };
+  /* ── CHART ── */
+  /* Monthly-label → specific date for tooltip */
+  var MFMT={
+    'ABR 25':'1/4/25','MAY 25':'2/5/25','JUN 25':'2/6/25',
+    'JUL 25':'1/7/25','AGO 25':'1/8/25','SEP 25':'1/9/25',
+    'OCT 25':'1/10/25','NOV 25':'3/11/25','DIC 25':'1/12/25',
+    'ENE 26':'2/1/26','FEB 26':'2/2/26','MAR 26':'2/3/26',
+    'ABR 26':'1/4/26','JUL 26':'1/7/26'
+  };
+  var monthlyLabelsPlugin={id:'monthlyLabels', afterDatasetsDraw:function(c){
+    if(!(viewGranularity==='monthly' && curPeriod==='all' && mode==='hist')) return;
+    var ctx=c.ctx;
+    /* dataset 1 = SIOPEL en el armado de sw() para modo mensual (hist) */
+    var meta = c.getDatasetMeta(1);
+    if(!meta || !meta.data) return;
+    ctx.save();
+    ctx.font='600 10px Inter,system-ui';
+    ctx.fillStyle='rgba(230,237,243,.75)';
+    ctx.textAlign='center';
+    meta.data.forEach(function(pt, i){
+      var v = c.data.datasets[1].data[i];
+      if(v==null) return;
+      var txt = '$'+Math.round(v).toLocaleString('es-AR');
+      ctx.fillText(txt, pt.x, pt.y + 16);
+    });
+    ctx.restore();
+  }};
+  /* ── MEP / CCL ── */
+  var mcChart = null;
+  var mcView = 'precio'; /* 'precio' | 'brecha' */
+  var mcShowTecho = false;
+
+  function findSiopelForDate(iso){
+    /* SIOPEL de esa fecha exacta si existe; si no, el ultimo dato real anterior (MEP/CCL
+       y SIOPEL no comparten calendario 100%, ver auditoria de fuentes) */
+    var idx = hDates.indexOf(iso);
+    if(idx>=0 && hS[idx]!=null) return hS[idx];
+    for(var i=hDates.length-1;i>=0;i--){
+      if(hDates[i]!=null && hDates[i]<=iso && hS[i]!=null) return hS[i];
+    }
+    /* anterior al inicio de hDates (abr-2025): serie ene-mar 2025, mismo criterio de ultimo dato previo */
+    var ks=Object.keys(SIOPEL_PRE2025).sort(), best=null;
+    for(var j=0;j<ks.length;j++){ if(ks[j]<=iso) best=SIOPEL_PRE2025[ks[j]]; else break; }
+    return best;
+  }
+
+  function findTechoForDate(iso){
+    /* Mismo criterio que findSiopelForDate, pero contra hT[] (techo BCRA) */
+    var idx = hDates.indexOf(iso);
+    if(idx>=0 && hT[idx]!=null) return hT[idx];
+    for(var i=hDates.length-1;i>=0;i--){
+      if(hDates[i]!=null && hDates[i]<=iso && hT[i]!=null) return hT[i];
+    }
+    return null;
+  }
+
+  function mcRenderDelta(elId, curPrice, basePrice){
+    /* Version propia, autocontenida -- la renderDelta() del badge EN VIVO vive dentro
+       de otra IIFE y no es accesible desde aca (esa era la causa del bug: pantalla en
+       negro porque esta llamada tiraba un ReferenceError y cortaba el resto de renderMcPanel). */
+    var el = document.getElementById(elId);
+    if(!el || curPrice==null || basePrice==null) return;
+    var _ds = +(curPrice - basePrice).toFixed(2);
+    var _pct = (Math.abs(_ds)/basePrice*100).toFixed(2);
+    var fmt$$=function(v){var n=Math.round(Math.abs(v)*10)/10;return '$'+n.toLocaleString('es-AR');};
+    el.innerHTML='<span class="'+(_ds>=0?'dUp':'dDn')+'">'+
+      (_ds>=0?'▲ +':'▼ ')+fmt$$(_ds)+'</span>'+
+      '<span style="color:var(--txt3);font-size:10px"> ('+(_ds>=0?'+':'')+_pct+'%)</span>';
+  }
+
+  function renderMcPanel(){
+    if(typeof hDatesMC==='undefined' || !hDatesMC.length) return;
+    var n = hDatesMC.length;
+    var lastMep=hMEP[n-1], lastCcl=hCCL[n-1], lastDate=hDatesMC[n-1];
+    var prevMep=n>1?hMEP[n-2]:null, prevCcl=n>1?hCCL[n-2]:null;
+
+    var elMV=document.getElementById('mepVal'); if(elMV) elMV.textContent=fmt$(lastMep);
+    var elCV=document.getElementById('cclVal'); if(elCV) elCV.textContent=fmt$(lastCcl);
+    mcRenderDelta('mepDelta', lastMep, prevMep);
+    mcRenderDelta('cclDelta', lastCcl, prevCcl);
+
+    var siopelHoy = findSiopelForDate(lastDate);
+    var elBM=document.getElementById('mcBrechaMep');
+    var elBC=document.getElementById('mcBrechaCcl');
+    if(siopelHoy!=null){
+      var bMep=(lastMep/siopelHoy-1)*100, bCcl=(lastCcl/siopelHoy-1)*100;
+      if(elBM) elBM.textContent=(bMep>=0?'+':'')+bMep.toFixed(1)+'%';
+      if(elBC) elBC.textContent=(bCcl>=0?'+':'')+bCcl.toFixed(1)+'%';
+    } else {
+      if(elBM) elBM.textContent='—';
+      if(elBC) elBC.textContent='—';
+    }
+
+    var elCJ=document.getElementById('mcCanje');
+    if(elCJ && lastMep){
+      var canje=(lastCcl/lastMep-1)*100;
+      elCJ.textContent=(canje>=0?'+':'')+canje.toFixed(2)+'%';
+    }
+
+    renderMcChart();
+  }
+
+  function renderMcChart(){
+    var canvas = document.getElementById('mcCanvas');
+    if(!canvas || typeof hDatesMC==='undefined') return;
+    if(mcView==='canje'){ renderMcCanje(canvas); return; }
+
+    var _ix = mcCanjeIdx(), _a = (_ix[0]<0||_ix[1]<0||_ix[1]<_ix[0]) ? 0 : _ix[0], _b = (_ix[0]<0||_ix[1]<0||_ix[1]<_ix[0]) ? hDatesMC.length-1 : _ix[1];
+    var D = hDatesMC.slice(_a,_b+1), MEPs = hMEP.slice(_a,_b+1), CCLs = hCCL.slice(_a,_b+1);
+    var labels = D.map(function(d){ var p=d.split('-'); return parseInt(p[2])+'/'+parseInt(p[1]); });
+    var siopelSeries = D.map(function(d){ return findSiopelForDate(d); });
+    var techoSeries = D.map(function(d){ return findTechoForDate(d); });
+
+    /* Marcadores de mes (para el eje X) -- primera fecha de cada mes calendario dentro de
+       hDatesMC, mismo criterio 'un mes salteando uno' que el resto de los graficos */
+    var MESES3=['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'];
+    var mcMonthIdxs=[], mcMonthLbls={}, lastYM=null;
+    D.forEach(function(d,i){
+      var ym=d.slice(0,7);
+      if(ym!==lastYM){
+        lastYM=ym;
+        mcMonthIdxs.push(i);
+        mcMonthLbls[i]=MESES3[parseInt(d.slice(5,7),10)-1]+' '+d.slice(2,4);
+      }
+    });
+
+    var datasets;
+    if(mcView==='precio'){
+      datasets = [
+        {label:'SIOPEL (oficial)', data:siopelSeries, borderColor:'#78AEDE', borderWidth:2, pointRadius:0, fill:false, tension:.1, spanGaps:true},
+        {label:'MEP', data:MEPs, borderColor:'#E8914A', borderWidth:2, pointRadius:0, fill:false, tension:.1, spanGaps:true},
+        {label:'CCL', data:CCLs, borderColor:'#3fb98f', borderWidth:2, pointRadius:0, fill:false, tension:.1, spanGaps:true}
+      ];
+      if(mcShowTecho){
+        datasets.push({label:'Techo BCRA', data:techoSeries, borderColor:'rgba(245,195,107,.6)', borderWidth:1.5,
+          borderDash:[6,3], pointRadius:0, fill:false, tension:.1, spanGaps:true});
+      }
+    } else {
+      var brechaMep = MEPs.map(function(v,i){ var s=siopelSeries[i]; return s!=null?Math.round((v/s-1)*1000)/10:null; });
+      var brechaCcl = CCLs.map(function(v,i){ var s=siopelSeries[i]; return s!=null?Math.round((v/s-1)*1000)/10:null; });
+      datasets = [
+        {label:'Brecha MEP %', data:brechaMep, borderColor:'#E8914A', borderWidth:2, pointRadius:0, fill:false, tension:.1, spanGaps:true},
+        {label:'Brecha CCL %', data:brechaCcl, borderColor:'#3fb98f', borderWidth:2, pointRadius:0, fill:false, tension:.1, spanGaps:true}
+      ];
+    }
+
+    if(mcChart){ mcChart.destroy(); mcChart=null; }
+    mcChart = new Chart(canvas, {
+      type:'line',
+      data:{ labels: labels, datasets: datasets },
+      options:{
+        responsive:true, maintainAspectRatio:false, animation:{duration:0},
+        interaction:{mode:'index', intersect:false},
+        /* top:26 -- deja espacio libre arriba para que las lineas (MEP/CCL/SIOPEL)
+           no queden tapadas por el switch fijo "Techo BCRA" (.techo-toggle-fixed)
+           anclado en la esquina superior derecha del contenedor del gráfico. */
+        layout:{padding:{top:34}},
+        plugins:{
+          legend:{display:false},
+          tooltip:{
+            callbacks:{
+              label:function(c){
+                if(c.raw==null) return null;
+                var suf = mcView==='precio' ? ('$'+Math.round(c.raw).toLocaleString('es-AR')) : ((c.raw>=0?'+':'')+c.raw.toFixed(1)+'%');
+                return '  '+c.dataset.label+': '+suf;
+              }
+            }
+          }
+        },
+        scales:{
+          x:{ticks:{color:'#adbac7',font:{size:10},
+               callback:function(val){
+                 var pos = mcMonthIdxs.indexOf(val);
+                 if(pos<0) return null;
+                 return (pos%2===0) ? mcMonthLbls[val] : null;
+               }}, grid:{color:'rgba(255,255,255,.06)'}},
+          y:{grace:'6%',ticks:{color:'#adbac7',font:{size:11},
+               callback:function(v){ return mcView==='precio' ? '$'+Math.round(v).toLocaleString('es-AR') : v+'%'; }},
+             grid:{color:'rgba(255,255,255,.06)'}}
+        }
+      }
+    });
+
+    /* ── Pinch-to-zoom (dos dedos) sobre el eje X -- no mueve la pagina, agranda el rango ── */
+    canvas.style.touchAction = 'none'; /* evita que el navegador zoomee la pagina en vez del grafico */
+    var mcPinch = {active:false, startDist:0, startMin:0, startMax:0};
+    function touchDist(t){
+      var dx=t[0].clientX-t[1].clientX, dy=t[0].clientY-t[1].clientY;
+      return Math.sqrt(dx*dx+dy*dy);
+    }
+    canvas.ontouchstart = function(e){
+      if(e.touches.length===2){
+        e.preventDefault();
+        mcPinch.active=true;
+        mcPinch.startDist=touchDist(e.touches);
+        var xs=mcChart.scales.x;
+        mcPinch.startMin = xs.min!=null?xs.min:0;
+        mcPinch.startMax = xs.max!=null?xs.max:(labels.length-1);
+      }
+    };
+    canvas.ontouchmove = function(e){
+      if(mcPinch.active && e.touches.length===2){
+        e.preventDefault();
+        var dist=touchDist(e.touches);
+        if(dist<=0||mcPinch.startDist<=0) return;
+        var factor = mcPinch.startDist/dist; /* dedos separandose -> factor<1 -> acerca (zoom in) */
+        var ctr=(mcPinch.startMax+mcPinch.startMin)/2;
+        var half=(mcPinch.startMax-mcPinch.startMin)/2*factor;
+        half = Math.max(3, half); /* no permitir acercar a menos de ~6 puntos visibles */
+        var newMin=Math.max(0, Math.round(ctr-half));
+        var newMax=Math.min(labels.length-1, Math.round(ctr+half));
+        mcChart.options.scales.x.min=newMin;
+        mcChart.options.scales.x.max=newMax;
+        mcChart.update('none');
+      }
+    };
+    canvas.ondblclick = function(){
+      mcChart.options.scales.x.min = undefined;
+      mcChart.options.scales.x.max = undefined;
+      mcChart.update();
+    };
+    canvas.ontouchend = function(e){
+      if(e.touches.length<2) mcPinch.active=false;
+      setTimeout(function(){
+        if(!mcChart) return;
+        mcChart.setActiveElements([]);
+        mcChart.tooltip.setActiveElements([], {x:0,y:0});
+        mcChart.update();
+      }, 700);
+    };
+  }
+
+  /* ══ Canje CCL/MEP: serie = (CCL/MEP − 1)·100 por rueda, con media (μ) y bandas ±1σ/±2σ
+     calculadas SOLO sobre la ventana visible (cambia al cambiar el rango). ══ */
+  /* Rango por vista (PRECIO / BRECHA / CANJE): '1M' | '3M' | '6M' | '12M' | 'custom' (+from/to ISO). PRECIO y BRECHA arrancan en 12M = serie completa. */
+  var mcRng = {precio:{r:'12M',from:null,to:null}, brecha:{r:'12M',from:null,to:null}, canje:{r:'6M',from:null,to:null}};
+  function mcR(){ return mcRng[mcView] || mcRng.canje; }
+
+  function mcFmtDMY(iso){ var p=iso.split('-'); return p[2]+'/'+p[1]+'/'+p[0].slice(2); }
+  function mcIsoMinusMonths(iso, m){
+    var d=new Date(+iso.slice(0,4), +iso.slice(5,7)-1, +iso.slice(8,10));
+    d.setMonth(d.getMonth()-m);
+    var mm=d.getMonth()+1, dd=d.getDate();
+    return d.getFullYear()+'-'+(mm<10?'0':'')+mm+'-'+(dd<10?'0':'')+dd;
+  }
+  /* Indices [i0,i1] de hDatesMC que cubre el rango actual (-1 si no hay datos) */
+  function mcCanjeIdx(){
+    var n=hDatesMC.length, i, i0=0, i1=n-1;
+    var R=mcR();
+    if(R.r==='custom'){
+      i0=-1; i1=-1;
+      for(i=0;i<n;i++){ if(!R.from || hDatesMC[i]>=R.from){ i0=i; break; } }
+      for(i=n-1;i>=0;i--){ if(!R.to || hDatesMC[i]<=R.to){ i1=i; break; } }
+    } else {
+      var meses={'1M':1,'3M':3,'6M':6,'12M':12}[R.r]||6;
+      var desde=mcIsoMinusMonths(hDatesMC[n-1], meses);
+      for(i=0;i<n;i++){ if(hDatesMC[i]>=desde){ i0=i; break; } }
+    }
+    return [i0,i1];
+  }
+
+  function mcCanjeSyncButtons(){
+    ['1M','3M','6M','12M'].forEach(function(r){
+      var b=document.getElementById('btnMcR'+r); if(!b) return;
+      var on = (mcR().r===r);
+      b.style.background = on ? 'var(--amber)' : 'transparent';
+      b.style.color = on ? '#0d1117' : 'var(--txt2)';
+      b.style.border = '1px solid ' + (on ? 'var(--amber)' : 'var(--border)');
+    });
+    var dEl=document.getElementById('mcCanjeDesde'), hEl=document.getElementById('mcCanjeHasta');
+    if(dEl && hEl){
+      dEl.min=hEl.min=hDatesMC[0]; dEl.max=hEl.max=hDatesMC[hDatesMC.length-1];
+      var RR=mcR(); if(RR.r!=='custom'){ dEl.value=''; hEl.value=''; } else { dEl.value=RR.from||''; hEl.value=RR.to||''; }
+    }
+  }
+
+  mcCanjeSyncButtons(); /* estado inicial de los botones de rango (vista PRECIO por defecto) */
+
+  window.setMcCanjeRange = function(r){
+    var R=mcR(); R.r = r; R.from = R.to = null;
+    var f0=document.getElementById('mcCanjeFoot'); if(f0 && mcView!=='canje') f0.style.display='none';
+    mcCanjeSyncButtons();
+    renderMcChart();
+  };
+
+  window.applyMcCanjeRange = function(){
+    var f=(document.getElementById('mcCanjeDesde')||{}).value||'';
+    var t=(document.getElementById('mcCanjeHasta')||{}).value||'';
+    var foot=document.getElementById('mcCanjeFoot');
+    function msg(txt){ if(foot){ foot.style.display='block'; foot.innerHTML='<span style="color:var(--red,#f47067)">'+txt+'</span>'; } }
+    if(!f && !t){ msg('Elegí al menos una fecha (desde o hasta).'); return; }
+    if(f && t && f>t){ msg('La fecha "desde" es posterior a "hasta".'); return; }
+    var R=mcR(), prev=[R.r,R.from,R.to];
+    R.r='custom'; R.from=f||null; R.to=t||null;
+    var ix=mcCanjeIdx();
+    if(ix[0]<0 || ix[1]<0 || ix[1]-ix[0]+1<3){
+      R.r=prev[0]; R.from=prev[1]; R.to=prev[2];
+      msg('Ese rango tiene menos de 3 ruedas con datos (serie: '+mcFmtDMY(hDatesMC[0])+' → '+mcFmtDMY(hDatesMC[hDatesMC.length-1])+').');
+      return;
+    }
+    if(foot && mcView!=='canje') foot.style.display='none';
+    mcCanjeSyncButtons();
+    renderMcChart();
+  };
+
+  function renderMcCanje(canvas){
+    var ix=mcCanjeIdx(), i0=ix[0], i1=ix[1];
+    if(i0<0 || i1<0 || i1<i0) return;
+    var dates=hDatesMC.slice(i0,i1+1);
+    var mepW=hMEP.slice(i0,i1+1), cclW=hCCL.slice(i0,i1+1);
+    var vals=cclW.map(function(c,i){ return (c/mepW[i]-1)*100; });
+    var n=vals.length;
+    var mu=vals.reduce(function(a,b){return a+b;},0)/n;
+    var sd=n>1 ? Math.sqrt(vals.reduce(function(a,b){return a+(b-mu)*(b-mu);},0)/(n-1)) : 0;
+    var lastV=vals[n-1];
+    var AMB='#F5C36B';
+    var ptR=vals.map(function(_,i){ return i===n-1 ? 5 : 0; });
+    function flat(v){ return vals.map(function(){ return v; }); }
+    function ref(label,v,color,dash){
+      return {label:label, data:flat(v), borderColor:color, borderWidth:1, borderDash:dash, pointRadius:0,
+              pointHoverRadius:0, fill:false, tension:0, _refVal:v};
+    }
+    var datasets=[
+      {label:'Canje CCL/MEP', data:vals, borderColor:AMB, borderWidth:2, tension:.25, fill:false,
+       pointRadius:ptR, pointBackgroundColor:AMB, pointBorderColor:'#fff3d6', pointBorderWidth:1, pointHoverRadius:4},
+      ref('Promedio',          mu,    'rgba(173,186,199,.6)', [4,4]),
+      ref('Zona habitual máx', mu+sd, 'rgba(245,195,107,0)', []),
+      ref('Zona habitual mín', mu-sd, 'rgba(245,195,107,0)', [])
+    ];
+    /* Zona habitual = promedio ± 1 desvio estandar: banda sombreada entre los dos limites
+       (el dataset "mín" se rellena hasta el anterior, "máx"). */
+    datasets[2].borderWidth=0; datasets[3].borderWidth=0;
+    datasets[3].fill='-1'; datasets[3].backgroundColor='rgba(245,195,107,.13)';
+    var vMin=Math.min.apply(null,vals.concat([mu-sd])), vMax=Math.max.apply(null,vals.concat([mu+sd]));
+    var pad=(vMax-vMin)*0.06 || 0.2;
+    var f2=function(v){ return v.toFixed(2); };
+    var lblPlugin={ id:'canjeRefLabels', afterDatasetsDraw:function(ch){
+      var ctx=ch.ctx, ca=ch.chartArea;
+      /* etiquetas en el margen derecho (fuera del area del grafico) para que la linea no las tape */
+      ctx.save(); ctx.font='10px Inter,system-ui'; ctx.textAlign='left'; ctx.textBaseline='middle';
+      for(var k=1;k<ch.data.datasets.length;k++){
+        var d=ch.data.datasets[k], y=ch.scales.y.getPixelForValue(d._refVal);
+        ctx.fillStyle = k===1 ? 'rgba(173,186,199,.9)' : 'rgba(245,195,107,.85)';
+        ctx.fillText(d.label+' '+f2(d._refVal)+'%', ca.right+6, y);
+      }
+      ctx.restore();
+    }};
+
+    if(mcChart){ mcChart.destroy(); mcChart=null; }
+    /* desactivar los gestos de pinch de las otras vistas (sus closures apuntan a otro dataset) */
+    canvas.ontouchstart=canvas.ontouchmove=canvas.ontouchend=canvas.ondblclick=null;
+    canvas.style.touchAction='';
+    mcChart=new Chart(canvas,{
+      type:'line',
+      data:{labels:dates.map(mcFmtDMY), datasets:datasets},
+      plugins:[lblPlugin],
+      options:{
+        responsive:true, maintainAspectRatio:false, animation:{duration:0},
+        interaction:{mode:'index', intersect:false},
+        layout:{padding:{top:10,right:120}},
+        plugins:{
+          legend:{display:false},
+          tooltip:{
+            filter:function(it){ return it.datasetIndex===0; },
+            callbacks:{
+              label:function(c){ return '  Canje: '+(c.raw>=0?'+':'')+c.raw.toFixed(2)+'%'; },
+              afterLabel:function(c){
+                return '  MEP $'+mepW[c.dataIndex].toLocaleString('es-AR',{minimumFractionDigits:2})+
+                       ' · CCL $'+cclW[c.dataIndex].toLocaleString('es-AR',{minimumFractionDigits:2});
+              }
+            }
+          }
+        },
+        scales:{
+          x:{ticks:{color:'#adbac7',font:{size:10},maxRotation:0,autoSkip:true,maxTicksLimit:6}, grid:{color:'rgba(255,255,255,.06)'}},
+          y:{suggestedMin:vMin-pad, suggestedMax:vMax+pad,
+             ticks:{color:'#adbac7',font:{size:11},callback:function(v){ return v.toFixed(2)+'%'; }},
+             grid:{color:'rgba(255,255,255,.06)'}}
+        }
+      }
+    });
+    var foot=document.getElementById('mcCanjeFoot');
+    if(foot){
+      foot.style.display='block';
+      foot.innerHTML=n+' ruedas · '+mcFmtDMY(dates[0])+' → '+mcFmtDMY(dates[n-1])+
+        ' · actual <b style="color:'+AMB+'">'+f2(lastV)+'%</b>'+
+        '<br><span style="opacity:.8">Zona habitual = promedio ± 1 desvío estándar del período visible.</span>';
+    }
+  }
+
+  window.setMcView = function(v){
+    mcView = v;
+    var bP=document.getElementById('btnMcPrecio'), bB=document.getElementById('btnMcBrecha'), bC=document.getElementById('btnMcCanje');
+    if(bP){ bP.style.background=v==='precio'?'var(--accent)':'var(--bg-card)'; bP.style.color=v==='precio'?'#0d1117':'var(--txt3)'; }
+    if(bB){ bB.style.background=v==='brecha'?'var(--accent)':'var(--bg-card)'; bB.style.color=v==='brecha'?'#0d1117':'var(--txt3)'; }
+    if(bC){ bC.style.background=v==='canje'?'var(--accent)':'var(--bg-card)'; bC.style.color=v==='canje'?'#0d1117':'var(--txt3)'; }
+    var techoWrap=document.getElementById('mcTechoWrap');
+    if(techoWrap) techoWrap.style.display = v==='precio' ? 'flex' : 'none';
+    var ctl=document.getElementById('mcCanjeCtl'), cfoot=document.getElementById('mcCanjeFoot');
+    if(ctl) ctl.style.display = 'flex';
+    if(cfoot && v!=='canje') cfoot.style.display='none';
+    mcCanjeSyncButtons();
+    var title=document.getElementById('mcChartTitle');
+    if(title) title.textContent = v==='precio' ? 'MEP / CCL / SIOPEL — serie histórica' : (v==='canje' ? 'Canje CCL/MEP — serie histórica' : 'Brecha MEP/CCL vs oficial — serie histórica');
+    var legend=document.getElementById('mcLegend');
+    if(legend && v==='canje'){
+      legend.innerHTML='';
+    } else if(legend){
+      var techoLeg = mcShowTecho ? '<span style="font-size:11px;color:var(--txt2);display:flex;align-items:center;gap:6px"><span style="width:20px;height:2px;display:inline-block;border-radius:1px;background:repeating-linear-gradient(90deg,rgba(245,195,107,.6) 0,rgba(245,195,107,.6) 6px,transparent 6px,transparent 9px)"></span>Techo BCRA</span>' : '';
+      legend.innerHTML = v==='precio' ?
+        '<span style="font-size:11px;color:var(--txt2);display:flex;align-items:center;gap:6px"><span style="width:20px;height:2px;background:#78AEDE;display:inline-block;border-radius:1px"></span>SIOPEL (oficial)</span>'+
+        '<span style="font-size:11px;color:var(--txt2);display:flex;align-items:center;gap:6px"><span style="width:20px;height:2px;background:#E8914A;display:inline-block;border-radius:1px"></span>MEP</span>'+
+        '<span style="font-size:11px;color:var(--txt2);display:flex;align-items:center;gap:6px"><span style="width:20px;height:2px;background:#3fb98f;display:inline-block;border-radius:1px"></span>CCL</span>'+techoLeg
+        :
+        '<span style="font-size:11px;color:var(--txt2);display:flex;align-items:center;gap:6px"><span style="width:20px;height:2px;background:#E8914A;display:inline-block;border-radius:1px"></span>Brecha MEP %</span>'+
+        '<span style="font-size:11px;color:var(--txt2);display:flex;align-items:center;gap:6px"><span style="width:20px;height:2px;background:#3fb98f;display:inline-block;border-radius:1px"></span>Brecha CCL %</span>';
+    }
+    renderMcChart();
+  };
+
+  window.toggleMcTecho = function(){
+    mcShowTecho = !mcShowTecho;
+    var lbl=document.getElementById('mcTechoLabel');
+    var track=document.getElementById('mcTechoTrack');
+    var thumb=document.getElementById('mcTechoThumb');
+    if(lbl) lbl.style.color = mcShowTecho ? 'var(--amber)' : 'var(--txt3)';
+    if(track){
+      track.style.background = mcShowTecho ? 'rgba(245,195,107,.28)' : 'var(--bg-card)';
+      track.style.borderColor = mcShowTecho ? 'var(--amber)' : 'var(--border)';
+    }
+    if(thumb){
+      thumb.style.left = mcShowTecho ? '16px' : '1px';
+      thumb.style.background = mcShowTecho ? 'var(--amber)' : 'var(--txt3)';
+    }
+    window.setMcView(mcView); /* reconstruye leyenda + grafico con/sin la linea de techo */
+  };
+
+  var remBandChart = null;
+  var remShowTecho = false; /* toggle "Techo BCRA" en PROYECCION -- apagado por defecto, igual que SIOPEL y MEP/CCL */
+  window.toggleRemTecho = function(){
+    remShowTecho = !remShowTecho;
+    var lbl=document.getElementById('remTechoLabel'), track=document.getElementById('remTechoTrack'),
+        thumb=document.getElementById('remTechoThumb'), leg=document.getElementById('remTechoLeg');
+    if(lbl) lbl.style.color = remShowTecho ? 'var(--amber)' : 'var(--txt3)';
+    if(track){
+      track.style.background = remShowTecho ? 'rgba(245,195,107,.28)' : 'var(--bg-card)';
+      track.style.borderColor = remShowTecho ? 'var(--amber)' : 'var(--border)';
+    }
+    if(thumb){
+      thumb.style.left = remShowTecho ? '16px' : '1px';
+      thumb.style.background = remShowTecho ? 'var(--amber)' : 'var(--txt3)';
+    }
+    if(leg) leg.style.display = remShowTecho ? 'flex' : 'none';
+    renderRemBandChart();
+  };
+  function remProjectionModel(b,now){
+    var valid=function(x){return /^\d{4}-(0[1-9]|1[0-2])$/.test(x);};
+    var parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Argentina/Buenos_Aires',year:'numeric',month:'2-digit'}).formatToParts(now);
+    var current=parts.find(function(p){return p.type==='year';}).value+'-'+parts.find(function(p){return p.type==='month';}).value;
+    var snap=String(b.snapshot||'').slice(0,7),cutoff=valid(snap)?(snap<current?snap:current):null;
+    var actual=b.fxActual||{},fx=b.remCurrentFx||{},pc=b.remCurrentPctl||{},monthly=b.monthly||{};
+    var label=function(ym){return ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][+ym.slice(5,7)-1]+'-'+ym.slice(2,4);};
+    var validP=function(r){return r&&['p10','p25','median','p75','p90'].every(function(k){return Number.isFinite(r[k]);})&&r.p10<=r.p25&&r.p25<=r.median&&r.median<=r.p75&&r.p75<=r.p90;};
+    var real=cutoff?Object.keys(actual).filter(function(ym){return valid(ym)&&ym<cutoff&&actual[ym]&&Number.isFinite(actual[ym].value);}).sort().slice(-6):[];
+    var future=cutoff?Object.keys(fx).filter(function(ym){return valid(ym)&&ym>=cutoff&&Number.isFinite(fx[ym]);}).sort():[];
+    var rows=real.concat(future).map(function(ym){
+      var past=real.indexOf(ym)>=0,r=pc[ym],m=monthly[ym];
+      return {month:ym,label:label(ym),real:past?actual[ym].value:null,median:past?null:fx[ym],
+        p:!past&&validP(r)&&Math.abs(r.median-fx[ym])<=1?r:null,ceiling:m&&Number.isFinite(m.techo)?m.techo:null,ceilingDate:m?m.date:null,status:m?m.status:null,official:!!(m&&m.official===true)};
+    });
+    var longTerm=cutoff?Object.keys(pc).filter(function(ym){return valid(ym)&&ym>=cutoff&&!Object.prototype.hasOwnProperty.call(fx,ym)&&validP(pc[ym]);}).sort().map(function(ym){return {label:label(ym),p:pc[ym]};}):[];
+    return {rows:rows,nPast:real.length,longTerm:longTerm,cutoff:cutoff};
+  }
+  function renderRemBandChart(){
+    var canvas=document.getElementById('remBandCanvas');if(!canvas)return;
+    var model=remProjectionModel(BANDS,new Date()),rows=model.rows,nPast=model.nPast,labels=rows.map(function(r){return r.label;});
+    function val(k){return rows.map(function(r){return r[k];});}
+    function pct(k){return rows.map(function(r){return r.p?r.p[k]:null;});}
+    var contracts=rows.map(function(r){return futSnapshot&&r.real==null?futSnapshot.contracts[futureMonthKey(r.month)]||null:null;});
+    var p90=pct('p90'),p10=pct('p10'),p75=pct('p75'),p25=pct('p25'),med=val('median'),siopelReal=val('real'),
+        fut=contracts.map(function(q){return q?q.settlement:null;}),
+        ceilingRefs=rows.map(function(r,i){return projectionCeiling(r,contracts[i],BANDS);}),
+        techo=ceilingRefs.map(function(b){return b.techo;});
+    var meta=BANDS.remCurrentMeta||{},vintage=meta.id||null;
+    function money(x){return '$'+x.toLocaleString('es-AR',{maximumFractionDigits:2});}
+    function set(id,t){var el=document.getElementById(id);if(el)el.textContent=t;}
+    var counts=rows.filter(function(r){return r.p&&Number.isFinite(r.p.participants);}).map(function(r){return r.p.participants;});
+    set('remProjectionIntro','A3500 BCRA (promedio mensual cerrado) · REM '+(vintage||'no disponible')+(fut.some(function(v){return v!=null;})?' · Ajustes A3 '+futSnapshot.date:' · Futuros: aguardando ajuste oficial.'));
+    var futLeg=document.getElementById('remFutLeg');if(futLeg)futLeg.style.display=fut.some(function(v){return v!=null;})?'flex':'none';
+    set('remMedianLeg','REM '+(vintage||'')+' (mediana)');
+    var info=['REM: '+(vintage||'no disponible')];
+    if(meta.published)info.push('Publicado '+meta.published);
+    if(counts.length){var lo=Math.min.apply(null,counts),hi=Math.max.apply(null,counts);info.push((lo===hi?lo:lo+'–'+hi)+' respuestas por mes');}
+    info.push('Feed '+(BANDS.snapshot||'sin fecha')+' · '+(BANDS.source||'sin conexión'));
+    if(BANDS.stale)info.push('Copia local: sin verificación en línea');
+    if(!model.cutoff||!vintage)info.push('Proyección no disponible');
+    else if(!rows.some(function(r){return r.median!=null;}))info.push('Sin horizontes mensuales vigentes');
+    info.push('Techo al vencimiento A3 donde hay futuro; fin de mes en los demás puntos. A3500/REM: promedio mensual.');
+    set('remProjectionMeta',info.join(' · '));
+    var long=document.getElementById('remLongTerm');
+    if(long){long.style.display=model.longTerm.length?'block':'none';long.textContent=model.longTerm.length?'REM · Largo plazo (referencias independientes): '+model.longTerm.map(function(r){return r.label+' '+money(r.p.median)+' (P10 '+money(r.p.p10)+' · P25 '+money(r.p.p25)+' · P75 '+money(r.p.p75)+' · P90 '+money(r.p.p90)+(Number.isFinite(r.p.participants)?' · n='+r.p.participants:'')+')';}).join(' | '):'';}
+    if(remBandChart){ remBandChart.destroy(); remBandChart=null; }
+    remBandChart = new Chart(canvas, {
+      type:'line',
+      data:{
+        labels: labels,
+        datasets:[
+          {label:'P90', data:p90, borderColor:'transparent', backgroundColor:'transparent', pointRadius:0, fill:false, tension:.2},
+          {label:'P10', data:p10, borderColor:'transparent', backgroundColor:'rgba(180,180,190,.28)', pointRadius:0, fill:'-1', tension:.2},
+          {label:'P75', data:p75, borderColor:'transparent', backgroundColor:'transparent', pointRadius:0, fill:false, tension:.2},
+          {label:'P25', data:p25, borderColor:'transparent', backgroundColor:'rgba(140,140,150,.42)', pointRadius:0, fill:'-1', tension:.2},
+          {label:'A3500 BCRA (promedio mensual cerrado)', data:siopelReal, borderColor:'#78AEDE', borderWidth:2.5,
+           pointRadius:4, pointBackgroundColor:'#78AEDE', fill:false, tension:.15, spanGaps:false},
+          {label:'REM (mediana)', data:med, borderColor:'#E8914A', borderWidth:2, pointRadius:3,
+           pointBackgroundColor:'#E8914A', fill:false, tension:.15, spanGaps:false},
+          {label:'Futuros A3 (ajuste)', data:fut, borderColor:'#3fb98f', borderWidth:2, pointRadius:5,
+           pointBackgroundColor:'#3fb98f', pointBorderColor:'#3fb98f', fill:false, tension:.15, spanGaps:false},
+          {label:'Techo BCRA', data:techo, borderColor:'rgba(245,195,107,.6)', borderWidth:1.5, borderDash:[6,3],
+           segment:{borderDash:function(ctx){var r=ceilingRefs[ctx.p1DataIndex];return r&&r.official?[]:r&&r.status==='ESTIMADO TÉCNICO'?[2,3]:[6,3];}}, pointRadius:0, fill:false, tension:.15, spanGaps:false}
+        ].filter(function(d){ return remShowTecho || d.label!=='Techo BCRA'; })
+      },
+      options:{
+        responsive:true, maintainAspectRatio:false, animation:{duration:0}, layout:{padding:{top:24}},
+        interaction:{mode:'index', intersect:false},
+        plugins:{
+          legend:{display:false},
+          tooltip:{
+            filter:function(item){
+              var lbl=item.dataset.label||'';
+              if(item.raw==null) return false;
+              return Number.isFinite(item.raw);
+            },
+            callbacks:{
+              label:function(c){
+                var r=rows[c.dataIndex],ref=ceilingRefs[c.dataIndex],contract=contracts[c.dataIndex];
+                return c.dataset.label+(c.dataset.label==='Techo BCRA'&&ref?' ('+(ref.expiry?'vto. A3':'fin mes')+' '+(ref.date||'')+' · '+ref.status+')':'')+
+                  (c.dataset.label==='Futuros A3 (ajuste)'&&contract?' (vto. '+contract.expiry+')':'')+
+                  ': '+money(c.raw)+(c.dataset.label==='REM (mediana)'&&r&&r.p&&Number.isFinite(r.p.participants)?' · n='+r.p.participants:'');
+              }
+            }
+          }
+        },
+        scales:{
+          x:{ticks:{color:'#adbac7',font:{size:11}}, grid:{color:'rgba(255,255,255,.06)'},
+             afterFit:function(){}, },
+          y:{grace:'10%', ticks:{color:'#adbac7',font:{size:11},
+               callback:function(v){return '$'+Math.round(v).toLocaleString('es-AR');}},
+             grid:{color:'rgba(255,255,255,.06)'}}
+        }
+      },
+      plugins:[{
+        id:'todayLine',
+        afterDraw:function(c){
+          if(nPast<=0 || nPast>=labels.length) return;
+          var xs=c.scales.x, ca=c.chartArea;
+          var x=(xs.getPixelForValue(nPast-1)+xs.getPixelForValue(nPast))/2;
+          var ctx=c.ctx;
+          ctx.save();
+          ctx.strokeStyle='rgba(255,255,255,.18)'; ctx.setLineDash([4,3]); ctx.lineWidth=1;
+          ctx.beginPath(); ctx.moveTo(x,ca.top); ctx.lineTo(x,ca.bottom); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.font='9px Inter,system-ui'; ctx.fillStyle='rgba(255,255,255,.45)';
+          ctx.textAlign='right'; ctx.fillText('real ←',x-4,ca.top+12);
+          ctx.textAlign='left';  ctx.fillText('→ proyección REM',x+4,ca.top+12);
+          ctx.restore();
+        }
+      }]
+    });
+
+    /* Fix mobile: el tooltip de Chart.js no tiene un "mouse out" nativo al levantar el dedo,
+       asi que queda pegado en la ultima posicion tocada. Lo cerramos manualmente al soltar. */
+    canvas.ontouchend = function(){
+      setTimeout(function(){
+        if(!remBandChart) return;
+        remBandChart.setActiveElements([]);
+        remBandChart.tooltip.setActiveElements([], {x:0,y:0});
+        remBandChart.update();
+      }, 700); /* dar tiempo a leer el tooltip antes de cerrarlo */
+    };
+  }
+
+  var chart=new Chart(document.getElementById('mc3'),{
+    type:'line', plugins:[zPlug, monthlyLabelsPlugin],
+    data:{labels:hDispLbl, datasets:[
+      {label:'Techo',data:hT,borderColor:TECH,borderWidth:1.5,borderDash:[6,3],
+       pointRadius:0,fill:false,tension:.15,spanGaps:true},
+      {label:'SIOPEL',data:hS,borderColor:DOLAR,borderWidth:3,
+       pointRadius:hPt,pointBackgroundColor:DOLAR,
+       fill:showTechoSiopel?{target:0,below:FILL}:false,tension:.15,spanGaps:false},
+      {label:'Nivel implícito · brecha prom. '+document.getElementById('winLabel').textContent,data:hA,borderColor:showTechoSiopel?AVGC:'rgba(0,0,0,0)',borderWidth:showTechoSiopel?1:0,
+       borderDash:[2,3],pointRadius:0,fill:false,tension:.15,spanGaps:true},
+      {label:'REM',data:N(46),borderColor:REMC,borderWidth:1.5,
+       borderDash:[4,3],pointRadius:0,fill:false,tension:.2,spanGaps:false},
+      {label:'Brecha actual',data:N(46),borderColor:SCA,borderWidth:1.5,
+       borderDash:[7,3],pointRadius:0,fill:false,tension:.2,spanGaps:false},
+      {label:'Brecha 15%',data:N(46),borderColor:SCB,borderWidth:1.5,
+       borderDash:[5,3],pointRadius:0,fill:false,tension:.2,spanGaps:false},
+      {label:'Brecha 5%',data:N(46),borderColor:SCC,borderWidth:1.5,
+       borderDash:[6,3],pointRadius:0,fill:false,tension:.2,spanGaps:false}
+    ]},
+    options:{
+      responsive:true,
+      maintainAspectRatio:false,
+      /* top:26 (antes 8) -- deja espacio libre arriba para que el rótulo "25-SEP ←
+         / → sin SIOPEL" que dibuja zPlug no quede tapado por (ni tapando) el
+         switch fijo de "Techo BCRA" (.techo-toggle-fixed) que se superpone en
+         la esquina superior derecha del gráfico. */
+      layout:{padding:{right:18,left:4,top:26,bottom:4}},
+      
+      interaction:{mode:'nearest',intersect:false},
+      plugins:{
+        legend:{display:false},
+        tooltip:{
+          enabled:false,
+          external:function(context){
+            var bar=document.getElementById('hoverBar');
+            if(!bar) return;
+            var tt=context.tooltip;
+            if(tt.opacity===0||!tt.dataPoints||!tt.dataPoints.length){
+              bar.style.display='none'; return;
+            }
+            var dp=tt.dataPoints[0];
+            var idx=dp.dataIndex;
+            var v=dp.raw; if(v===null||v===undefined){ bar.style.display='none'; return; }
+            /* Date */
+            var isMonthlyView = (viewGranularity==='monthly' && curPeriod==='all' && mode!=='proj');
+            if(isMonthlyView && mode==='hist' && (dp.dataset.label||'').indexOf('SIOPEL')>-1){
+              /* En mensual, SIOPEL ya tiene el precio fijo debajo de cada punto -- el tooltip
+                 solo aporta valor sobre el Techo (linea sin puntos propios) */
+              bar.style.display='none'; return;
+            }
+            var dateLbl;
+            if(isMonthlyView){
+              dateLbl = chart.data.labels[idx] || '';
+            } else {
+              var raw=mode==='hist'?hLbl[idx]:pLbl[idx];
+              dateLbl = MFMT[raw]||LM[raw]||raw||'';
+            }
+            var sep=' <span style="color:rgba(255,255,255,.18)">·</span> ';
+            var dsLabel=dp.dataset.label||'';
+            var fmt=function(n){ return parseFloat(n).toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1}); };
+            var out='<span style="color:var(--txt3)">'+dateLbl+'</span>'+sep;
+            /* Contextual: qué dataset estoy mirando */
+            if(dsLabel.indexOf('SIOPEL')>-1){
+              /* SIOPEL: precio + brecha */
+              var tArr=isMonthlyView?chart.data.datasets[0].data:(mode==='hist'?hT:pT);
+              var tVal=tArr[idx];
+              var brecha=(tVal&&Math.abs(v-tVal)>0.5)?Math.round((tVal-v)/v*100):null;
+              out+='<span style="color:var(--txt);font-weight:600">$'+fmt(v)+'</span>';
+              if(brecha!==null) out+=sep+'<span style="color:var(--txt3)">brecha</span> <span style="color:var(--amber);font-weight:500">+'+brecha+'%</span>';
+            } else if(dsLabel.indexOf('echo')>-1||dsLabel.indexOf('Techo')>-1){
+              /* Techo */
+              out+='<span style="color:var(--txt3)">Techo</span> <span style="color:var(--amber);font-weight:600">$'+fmt(v)+'</span>';
+            } else if(dsLabel.indexOf('Prom')>-1||dsLabel.indexOf('rolling')>-1||dsLabel.indexOf('Nivel')>-1){
+              /* Promedio rolling / Nivel implícito por brecha promedio: % si es
+                 brecha, $ si es precio -- se revisa ANTES que el check de
+                 "Brecha", porque el nombre "Nivel implícito · brecha prom. X"
+                 contiene la palabra "brecha" y quedaría mal clasificado. */
+              var isBrechaMode=(mode==='brecha');
+              out+='<span style="color:var(--txt3)">'+dsLabel+'</span> <span style="color:var(--txt);font-weight:600">'+(isBrechaMode?'+'+fmt(v)+'%':'$'+fmt(v))+'</span>';
+            } else if(dsLabel.indexOf('recha')>-1||dsLabel.indexOf('Brecha')>-1){
+              /* Brecha % */
+              out+='<span style="color:var(--txt3)">Brecha</span> <span style="color:var(--green);font-weight:600">+'+fmt(v)+'%</span>';
+            } else {
+              /* Cualquier otro (REM, etc.) */
+              out+='<span style="color:var(--txt3)">'+dsLabel+'</span> <span style="color:var(--txt);font-weight:600">$'+fmt(v)+'</span>';
+            }
+            bar.innerHTML=out;
+            bar.style.display='block';
+          }
+        }
+      },
+      scales:{
+        x:{
+          /* Force enough height so rotated labels are never clipped */
+          afterFit: function(scale){ if(scale.height<48) scale.height=48; },
+          border:{ display:true, color:'rgba(255,255,255,.18)', width:1 },
+          grid:{display:false, drawTicks:false},
+          ticks:{
+            color:tc,
+            font:{size:10, weight:'600'},
+            maxRotation:45,
+            minRotation:0,
+            autoSkip:false,
+            maxRotation:0,
+            padding:4,
+            callback:function(val){
+              /* ── Vista MENSUAL: chart.data.labels YA son los labels de mes, usar directo ── */
+              if(viewGranularity==='monthly' && curPeriod==='all' && mode!=='proj'){
+                return chart.data.labels[val] || null;
+              }
+              var mn=this.min!=null?this.min:0;
+              var mx=this.max!=null?this.max:((mode==='proj')?IDX_END:IDX_HIST_END);
+              var range=mx-mn;
+
+              /* ── PROYECCIÓN ── */
+              if(mode==='proj'){
+                var lbl=pLbl[val]||'';
+                if(!lbl) return null;
+                if(lbl.indexOf('/')<0) return lbl;
+                var d=parseInt(lbl.split('/')[0]);
+                if(range>25) return (d===1||d===15)?lbl:null;
+                if(range>12) return (d===1||d===8||d===15||d===22||d===29||d===30||d===31)?lbl:null;
+                return lbl;
+              }
+
+              /* ── SIOPEL / BRECHA: por granularidad de rango ── */
+              var dl=hDispLbl[val]||'';
+              var sl=hLbl[val]||'';
+              if(!dl&&!sl) return null;
+
+              /* Rango amplio (Serie completa, > ~130 ruedas ≈ 6 meses): mostrar SOLO
+                 marcadores de mes -- a esa escala un tick por dia no entra ni tiene
+                 sentido. Salteo 'uno si, uno no' solo si hay muchos meses a la vista
+                 (mas de 12, tipico de Serie completa), para que no se amontonen. */
+              if(range>130){
+                var isMonth=/^[A-Z]/.test(dl);
+                if(!isMonth) return null;
+                var visibles = MONTH_MARKER_IDXS.filter(function(idx){ return idx>=mn && idx<=mx; });
+                var monthSkip = visibles.length>12 ? 2 : 1;
+                var pos = visibles.indexOf(val);
+                if(pos<0) return null;
+                return (pos%monthSkip===0) ? dl : null;
+              }
+
+              /* Rango medio/corto (M-2TD, YTD, LTM, zoom manual): ticks de dia
+                 parejos y separados, SIEMPRE en formato D/M (nunca el nombre del
+                 mes, aunque el tick caiga justo en el primer dia de un mes -- así
+                 no se mezclan formatos). El paso se calcula para que entren ~7
+                 etiquetas sin superponerse, sea cual sea el rango visible. */
+              var iso=hDates[val];
+              if(!iso) return null;
+              var targetTicks=7;
+              var step=Math.max(1,Math.round(range/targetTicks));
+              var first=Math.ceil(mn/step)*step;
+              if((val-first)%step!==0) return null;
+              var p=iso.split('-');
+              return parseInt(p[2],10)+'/'+parseInt(p[1],10);
+            }
+          }
+        },
+        y:{
+          min:1200, max:1900,
+          grid:{color:gc},
+          ticks:{color:tc,font:{size:11},
+            callback:function(v){ return mode==='brecha'?Math.round(v)+'%':'$'+Math.round(v).toLocaleString('es-AR'); }
+          }
+        }
+      }
+    }
+  });
+
+  /* ── SWITCH ── */
+
+  /* ── Glosario toggle ── */
+  window.toggleGlosario = function(){
+    var body = document.getElementById('glosarioBody');
+    var icon = document.getElementById('glosarioIcon');
+    if(!body) return;
+    var isOpen = body.style.display !== 'none';
+    body.style.display = isOpen ? 'none' : 'block';
+    if(icon) icon.style.transform = isOpen ? '' : 'rotate(180deg)';
+  };
+
+  window.sw=function(m){
+    if(typeof window._futCleanup==='function')window._futCleanup();
+    mode=m;
+    var isH=(m==='hist'),isP=(m==='proj'),isB=(m==='brecha'),isF=(m==='fut'),isMC=(m==='mepccl');
+    var useMonthly = (viewGranularity==='monthly' && curPeriod==='all' && !isP);
+
+    if(isB){
+      if(useMonthly){
+        var mB=monthlyAgg(brechaVals);
+        var mAvgVals=sampleAt(avgRef, mB.idxs), mCurVals=sampleAt(curRef, mB.idxs);
+        chart.data.labels=mB.labels;
+        chart.data.datasets=[
+          {label:'Brecha % (cierre de mes)',data:mB.vals,borderColor:DOLAR,borderWidth:2,
+           pointRadius:4,pointBackgroundColor:DOLAR,
+           fill:true,backgroundColor:'rgba(55,138,221,.1)',tension:.2,spanGaps:false},
+          {label:'Prom. '+document.getElementById('winLabel').textContent,data:mAvgVals,borderColor:AVGC,borderWidth:1.5,
+           borderDash:[3,3],pointRadius:0,fill:false,tension:0,spanGaps:true},
+          {label:'Nivel actual ('+(curBr==null?'s/d':curBr+'%')+')',data:mCurVals,borderColor:TECH,borderWidth:1.5,
+           borderDash:[2,4],pointRadius:0,fill:false,tension:0,spanGaps:true}
+        ];
+      } else {
+      chart.data.labels=hDispLbl;
+      chart.data.datasets=[
+        {label:'Brecha %',data:brechaVals,borderColor:DOLAR,borderWidth:2,
+         pointRadius:bPt,pointBackgroundColor:DOLAR,
+         fill:true,backgroundColor:'rgba(55,138,221,.1)',tension:.3,spanGaps:false},
+        {label:'Prom. '+document.getElementById('winLabel').textContent,data:avgRef,borderColor:AVGC,borderWidth:1.5,
+         borderDash:[3,3],pointRadius:0,fill:false,tension:0,spanGaps:true},
+        {label:'Nivel actual ('+(curBr==null?'s/d':curBr+'%')+')',data:curRef,borderColor:TECH,borderWidth:1.5,
+         borderDash:[2,4],pointRadius:0,fill:false,tension:0,spanGaps:true}
+      ];
+      }
+      /* Calcular autofit Y sobre brechaVals reales */
+      var bVals=brechaVals.filter(function(v){return v!=null;});
+      var bMn=bVals.length?Math.min.apply(null,bVals):0;
+      var bMx=bVals.length?Math.max.apply(null,bVals):30;
+      var bPad=(bMx-bMn)*0.15||1;
+      chart.options.scales.y.min=Math.floor(bMn-bPad);
+      chart.options.scales.y.max=Math.ceil(bMx+bPad);
+    }else if(useMonthly){
+      var mS=monthlyAgg(hS); /* SIOPEL manda: solo meses con dato REAL */
+      var mTVals=sampleAt(hT, mS.idxs), mAVals=sampleAt(hA, mS.idxs);
+      chart.data.labels=mS.labels;
+      chart.data.datasets=[
+        {label:'Techo',data:mTVals,borderColor:showTechoSiopel?TECH:'rgba(0,0,0,0)',borderWidth:showTechoSiopel?2:0,borderDash:[6,3],
+         pointRadius:0,pointBackgroundColor:TECH,pointHoverRadius:showTechoSiopel?5:0,pointHoverBackgroundColor:TECH,fill:false,tension:0,spanGaps:true},
+        {label:'SIOPEL (cierre de mes)',data:mS.vals,borderColor:DOLAR,borderWidth:2.5,
+         pointRadius:4,pointBackgroundColor:DOLAR,
+         fill:showTechoSiopel?{target:0,below:FILL}:false,tension:.1,spanGaps:false},
+        {label:'Nivel implícito · brecha prom. '+document.getElementById('winLabel').textContent,data:mAVals,borderColor:showTechoSiopel?AVGC:'rgba(0,0,0,0)',borderWidth:showTechoSiopel?1.5:0,
+         borderDash:[2,3],pointRadius:0,fill:false,tension:.1,spanGaps:true}
+      ];
+      chart.options.scales.y.min=1000;
+      chart.options.scales.y.max=1900;
+    }else{
+      chart.data.labels=isH?hDispLbl:pDispLbl;
+      chart.data.datasets=[
+        {label:'Techo',data:isH?hT:pT,borderColor:showTechoSiopel?TECH:'rgba(0,0,0,0)',borderWidth:showTechoSiopel?(isP?3:2):0,borderDash:[6,3],
+         pointRadius:showTechoSiopel?(isP?tPtSc:0):0,pointBackgroundColor:TECH,pointHoverRadius:showTechoSiopel?5:0,pointHoverBackgroundColor:TECH,fill:false,tension:0,spanGaps:true},
+        {label:'SIOPEL',data:isH?hS:pS,borderColor:DOLAR,borderWidth:2.5,
+         pointRadius:isH?hPt:pPt,pointBackgroundColor:DOLAR,
+         fill:showTechoSiopel?{target:0,below:FILL}:false,tension:.15,spanGaps:false},
+        {label:'Provisorio',data:isH?hProv:N(pS.length),borderColor:'rgba(120,174,222,.55)',borderWidth:1.5,
+         borderDash:[4,3],pointRadius:isH?hProvPt:0,pointBackgroundColor:'rgba(120,174,222,.55)',
+         pointBorderColor:'rgba(120,174,222,.8)',pointHoverRadius:isH?6:0,fill:false,tension:0,spanGaps:false},
+        {label:'Nivel implícito · brecha prom. '+document.getElementById('winLabel').textContent,data:isH?hA:pA,borderColor:showTechoSiopel?AVGC:'rgba(0,0,0,0)',borderWidth:showTechoSiopel?1.5:0,
+         borderDash:[2,3],pointRadius:0,fill:false,tension:.15,spanGaps:true},
+        {label:'REM',data:isH?N(NH):pREM,borderColor:REMC,borderWidth:1.5,
+         borderDash:[4,3],pointRadius:0,fill:false,tension:.2,spanGaps:false},
+        {label:'Mantiene brecha ~23%',data:isH?N(NH):pSCA,borderColor:SCA,borderWidth:1.5,
+         borderDash:[7,3],pointRadius:isH?0:pPtSc,fill:false,tension:.2,spanGaps:false},
+        
+        {label:'Brecha 5%',data:isH?N(NH):pSCC,borderColor:SCC,borderWidth:1.5,
+         borderDash:[6,3],pointRadius:isH?0:pPtSc,fill:false,tension:.2,spanGaps:false}
+      ];
+      chart.options.scales.y.min=isB?undefined:isH?1000:1300;
+      chart.options.scales.y.max=isB?undefined:isH?1900:2100;
+    }
+
+    /* reset x range before render */
+    if(isP){
+      chart.options.scales.x.min=projM1Start;
+      chart.options.scales.x.max=50;  /* last pLbl index */
+    }
+    chart.update('none');
+    document.getElementById('periodRow').style.display=isP?'none':'flex';
+    document.getElementById('winRow').style.display='flex';
+    if(!isP) applyPeriod();
+    /* PROYECCION: el grafico viejo (denso, comprimido) queda en desuso -- solo se muestra
+       el grafico nuevo de banda REM (remBandSection, mas arriba en sw()) */
+    var _mcb=document.getElementById('mainChartBlock');
+    if(_mcb) _mcb.style.display = isP ? 'none' : 'block';
+
+    var bH=document.getElementById('bH'),bP=document.getElementById('bP'),bB=document.getElementById('bB');
+    bH.className='btn '+(isH?'btn-on':'btn-off');
+    bP.className='btn '+(isP?'btn-on':'btn-off');
+    bB.className='btn '+(isB?'btn-on':'btn-off');
+    var _bF=document.getElementById('bF'); if(_bF) _bF.className='btn '+(isF?'btn-on':'btn-off');
+    var _bMC=document.getElementById('bMC'); if(_bMC) _bMC.className='btn '+(isMC?'btn-on':'btn-off');
+
+    var descs={hist:'',
+               proj:'',
+               brecha:'Evolución diaria de la brecha % (techo − SIOPEL) / SIOPEL.'};
+    document.getElementById('mD').textContent=descs[m]||'';
+    /* Nueva vista: banda de percentiles REM + futuros como breakeven (solo PROYECCION) */
+    var _rbs=document.getElementById('remBandSection');
+    if(_rbs) _rbs.style.display = isP ? 'block' : 'none';
+    if(isP){
+      renderRemBandChart();
+      loadFutSnapshot().then(function(){if(mode==='proj')renderRemBandChart();});
+    }
+    /* Show/hide futPanel, mcPanel and main chart */
+    var _fp=document.getElementById('futPanel');
+    var _mcp=document.getElementById('mcPanel');
+    var _mc=document.getElementById('mainContent');
+    if(_fp) _fp.style.display=isF?'block':'none';
+    if(_mcp) _mcp.style.display=isMC?'block':'none';
+    if(_mc) _mc.style.display=(isF||isMC)?'none':'block';
+    if(isMC) renderMcPanel();
+    /* Techo BCRA / Brecha / Prom. brecha (SIOPEL/PROYECCIÓN/BRECHA) vs Último futuro / Forward / TNA (FUTUROS) */
+    var _bbmH=document.getElementById('bbMetricsHist');
+    var _bbmF=document.getElementById('bbMetricsFut');
+    if(_bbmH) _bbmH.style.display=(isF||isMC)?'none':'';
+    if(_bbmF) _bbmF.style.display=isF?'':'none';
+    var _bbmM=document.getElementById('bbMetricsMc');
+    if(_bbmM) _bbmM.style.display=isMC?'':'none';
+    if(isF){
+      (function(){
+        var stopped=false,busy=false,interval=null;
+        function render(){if(!stopped&&mode==='fut'){refreshFutBadge();renderFut();}}
+        async function refresh(){
+          if(stopped||busy||document.hidden)return;
+          busy=true;
+          try{
+            await loadFutSnapshot();
+            if(stopped||mode!=='fut')return;
+            var ar=futAR(new Date());
+            if(ar.open){
+              var results=await Promise.allSettled([
+                fetch('/api/futuros').then(function(r){if(!r.ok)throw Error('CEM2 no disponible');return r.json();}),
+                fetch('/api/dolar').then(function(r){if(!r.ok)throw Error('SIOPEL no disponible');return r.json();})
+              ]);
+              if(stopped||mode!=='fut')return;
+              var data=results[0].status==='fulfilled'?results[0].value:null;
+              var spot=results[1].status==='fulfilled'?results[1].value:null;
+              if(data&&data.open&&data.date===ar.date&&data.quotes&&futAR(new Date()).open){
+                Object.keys(FUT_DEFAULT).forEach(function(k){
+                  var q=data.quotes[k];
+                  if(q&&Number.isFinite(q.ultimo)&&q.ultimo>0&&typeof q.fechaHora==='string'&&Number.isFinite(Date.parse(q.fechaHora))&&futAR(new Date(q.fechaHora)).date===ar.date){
+                    futPrices[k]=q.ultimo;futLiveQuotes[k]=q;
+                  }
+                });
+                if(Object.keys(futLiveQuotes).length){
+                  futLiveDate=ar.date;futLiveSpot=spot&&spot.fecha===ar.date&&Number.isFinite(spot.mayorista)&&spot.mayorista>0?spot.mayorista:null;
+                  futLivePartial=Array.isArray(data.errors)&&data.errors.length>0;
+                }
+              }
+            }
+          }catch(e){resetFutLive();}
+          finally{busy=false;render();}
+        }
+        render();
+        refresh();
+        interval=setInterval(refresh,600000);
+        function visible(){if(!document.hidden)refresh();}
+        document.addEventListener('visibilitychange',visible);
+        window._futCleanup=function(){stopped=true;clearInterval(interval);document.removeEventListener('visibilitychange',visible);resetFutLive();};
+      })();
+      return;
+    }
+    /* Limpiar polling de futuros al cambiar de tab */
+    if(typeof window._futCleanup==='function'){ window._futCleanup(); }
+    document.getElementById('legH').style.display=isH?'flex':'none';
+    document.getElementById('legP').style.display=isP?'flex':'none';
+    document.getElementById('legB').style.display=isB?'flex':'none';
+    var _ttr=document.getElementById('techoToggleRow');
+    if(_ttr) _ttr.style.display=(isH||(useMonthly&&!isB))?'flex':'none';
+    var _lti=document.getElementById('legTechoItem');
+    if(_lti) _lti.style.display=showTechoSiopel?'flex':'none';
+    /* "Prom. (móvil)" se calcula a partir del Techo (precio implícito si la
+       brecha estuviera en su promedio de N ruedas) -- no es un promedio del
+       precio de SIOPEL en si. Ocultarla junto con el Techo evita mostrar una
+       línea que en el fondo sigue dependiendo de un dato que el usuario pidió
+       no ver. */
+    var _lpi=document.getElementById('legPromItem');
+    if(_lpi) _lpi.style.display=showTechoSiopel?'flex':'none';
+    var _sw=document.getElementById('scenWrap'); if(_sw) _sw.style.display='none'; /* viejo, con datos hardcodeados desconectados del feed de bandas y REM -- mismo criterio que el grafico viejo, oculto */
+    if(!isP&&_scenOpen){_scenOpen=false;var _sp=document.getElementById('scenPanel');if(_sp)_sp.style.display='none';var _st=document.getElementById('scenToggle');if(_st)_st.textContent='▼ Ver tabla de escenarios';}
+    refreshProvisorio();
+  };
+
+  /* ── Toggle "Techo BCRA" en el gráfico principal SIOPEL (switch discreto, coherente con el resto del diseño) ── */
+  window.toggleTechoSiopel=function(){
+    showTechoSiopel=!showTechoSiopel;
+    var lbl=document.getElementById('techoToggleLabel');
+    var track=document.getElementById('techoToggleTrack');
+    var thumb=document.getElementById('techoToggleThumb');
+    if(lbl) lbl.style.color = showTechoSiopel ? 'var(--amber)' : 'var(--txt3)';
+    if(track){
+      track.style.background = showTechoSiopel ? 'rgba(245,195,107,.28)' : 'var(--bg-card)';
+      track.style.borderColor = showTechoSiopel ? 'var(--amber)' : 'var(--border)';
+    }
+    if(thumb){
+      thumb.style.left = showTechoSiopel ? '16px' : '1px';
+      thumb.style.background = showTechoSiopel ? 'var(--amber)' : 'var(--txt3)';
+    }
+    window.sw(mode);
+  };
+
+
+
+  /* ── ROLLING AVERAGE WINDOW ── */
+  var curWindow=21;
+
+  function computeRolling(win){
+    var result=new Array(NH).fill(null), buf=[];
+    for(var i=0;i<NH;i++){
+      if(brechaVals[i]!=null){
+        buf.push(brechaVals[i]);
+        if(buf.length>win) buf.shift();
+        result[i]=Math.round(buf.reduce(function(a,b){return a+b;},0)/buf.length*10)/10;
+      }
+    }
+    return result;
+  }
+
+  window.setAvgWindow=function(win,btn){
+    curWindow=win;
+    var roll=computeRolling(win);
+    /* update avgRef (brecha chart %) and hA (hist chart $) */
+    for(var i=0;i<NH;i++){
+      avgRef[i]=roll[i];
+      hA[i]=(hT[i]&&roll[i])?Math.round(hT[i]/(1+roll[i]/100)):null;
+    }
+    /* current value for card */
+  
+
+
+  function fmt$(v){ return v==null?'—':'$'+Math.round(v).toLocaleString('es-AR'); }
+
+
+
+
+  lri=hS.reduce(function(mx,s,i){return s!=null?i:mx;},-1);
+    var curR=roll[lri];
+    var wl=win===126?'6M':win===63?'3M':'1M';
+    var el=document.getElementById('cardProm');
+    if(el) el.textContent = curR!=null ? ('+'+curR+'%') : '—';
+    var wlEl=document.getElementById('winLabel');
+    if(wlEl) wlEl.textContent=wl;
+    var legWl=document.getElementById('legWinLabel'); if(legWl) legWl.textContent=wl;
+    /* update buttons */
+    document.querySelectorAll('#winRow .pbtn').forEach(function(b){b.classList.remove('pon');});
+    if(btn) btn.classList.add('pon');
+    /* Update pA for proj mode based on current rolling avg */
+    if(curR){
+      for(var j=0;j<pT.length;j++){
+        pA[j]=pT[j]?Math.round(pT[j]/(1+curR/100)):null;
+      }
+    }
+    if(typeof chart!=='undefined'){
+      chart.data.datasets.forEach(function(ds){
+        if(!ds.label) return;
+        if(ds.label.indexOf('Prom')!==-1||ds.label.indexOf('rolling')!==-1||ds.label.indexOf('Nivel')!==-1){
+          if(mode==='brecha'){
+            /* Vista BRECHA: promedio directo de la brecha %, sin relación con
+               el toggle de Techo BCRA. */
+            ds.data=avgRef;
+            ds.label='Prom. '+wl+' ('+curR+'%)';
+          } else {
+            /* Vista SIOPEL/PROYECCIÓN: "Nivel implícito" -- precio derivado del
+               Techo (hA/pA), mismo nombre que se usa al armar el gráfico en
+               sw(), para que no cambie de nombre al tocar 1M/3M/6M. */
+            ds.data=(mode==='proj')?pA:hA;
+            ds.label='Nivel implícito · brecha prom. '+wl+' ('+curR+'%)';
+          }
+        }
+      });
+      chart.update('none');
+    }
+  };
+
+
+  /* ── SIMULATED SIOPEL (zona sin datos) ── */
+  var lri=-1;
+  /* ── DAILY DELTA ── */
+  (function(){
+    var actuals=[];
+    for(var i=hS.length-1;i>=0&&actuals.length<2;i--){
+      if(hS[i]!=null) actuals.push({i:i,s:hS[i],t:hT[i]});
+    }
+    if(actuals.length<2) return;
+    var l=actuals[0], p=actuals[1];
+    var ds=+(l.s-p.s).toFixed(2);
+    var pct=+(ds/p.s*100).toFixed(2);
+    var bl=(l.t!=null)?(l.t-l.s)/l.s*100:null, bp=(p.t!=null)?(p.t-p.s)/p.s*100:null;
+    var db=(bl!=null&&bp!=null)?+(bl-bp).toFixed(1):null;
+    var sg=function(v){return v>0?'+':''};
+    var ar=function(v){return v>0?'▲':'▼'};
+    var cls=function(v){return v>0?'dUp':'dDn'};
+    var prevLbl=hLbl[p.i]||'—';
+    document.getElementById('deltaBar').innerHTML=
+      'SIOPEL: <span class="'+cls(ds)+'">'+ar(ds)+' $'+
+      Math.abs(ds).toLocaleString('es-AR')+' ('+sg(ds)+pct+'%)</span>'+
+      ' &nbsp;·&nbsp; Brecha: <span class="'+cls(db)+'">'+ar(db)+' '+sg(db)+db+'pp</span>'+
+      ' &nbsp;<span style="opacity:.5">vs '+prevLbl+'</span>';
+    /* Card-sub deltas */
+    var fmt$=function(v){var n=Math.round(Math.abs(v)*10)/10;return '$'+n.toLocaleString('es-AR');};
+    var elDS=document.getElementById('deltaSiopelSub');
+    if(elDS&&actuals.length>=2){
+      var _ds=+(actuals[0].s-actuals[1].s).toFixed(2);
+      var _pct=(Math.abs(_ds)/actuals[1].s*100).toFixed(2);
+      elDS.innerHTML='<span class="'+(_ds>=0?'dUp':'dDn')+'">'+
+        (_ds>=0?'▲ +':'▼ ')+fmt$(_ds)+'</span>'+
+        '<span style="color:var(--txt3);font-size:10px"> ('+(_ds>=0?'+':'')+_pct+'%)</span>';
+    }
+
+    var elDT=document.getElementById('deltaTechoSub');
+    if(elDT&&actuals.length>=2&&actuals[0].t!=null&&actuals[1].t!=null){
+      var _dt=+(actuals[0].t-actuals[1].t).toFixed(2);
+      elDT.innerHTML='<span class="dUp">▲ +'+fmt$(_dt)+'</span> crawling peg';
+    }
+  })();
+
+
+  /* ══ PANEL DE BANDAS BCRA (diario) y VISTA FUTURA — todo leído del feed de REM Tracker, sin recalcular ══ */
+  function bpF2(v){ return v==null?'—':'$'+v.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function bpSg(v,d,u){ return v==null?'—':(v>=0?'+':'−')+Math.abs(v).toLocaleString('es-AR',{minimumFractionDigits:d,maximumFractionDigits:d})+(u||''); }
+  function bpBadge(st){ var c=st==='OFICIAL'?'bp-ok':(st==='ESTIMADO TÉCNICO'?'bp-est':'bp-proj'); return '<span class="bp-badge '+c+'">'+st+'</span>'; }
+  function renderBandsPanel(){ /* solo completa la tira existente: Techo BCRA y Brecha al techo (valores del feed) */
+    var eT=document.getElementById('techoVal'), eB=document.getElementById('cardBrecha');
+    var li=-1; for(var q=hS.length-1;q>=0;q--){ if(hS[q]!=null){ li=q; break; } }
+    var d=li>=0?hDates[li]:null, sio=li>=0?hS[li]:null;
+    var r=d?(BANDS.official[d]||BANDS.projected[d]):null, techo=r?r.techo:null;
+    if(eT) eT.textContent=techo!=null?bpF2(techo):'—';
+    if(eB) eB.textContent=(techo!=null&&sio!=null)?bpSg((techo-sio)/sio*100,2,'%'):'—';
+  }
+  renderBandsPanel();
+
+
+  /* ── ZOOM & AXIS DRAG INTERACTIONS ── */
+  window._showRZ=function(){ document.getElementById('resetZoomBtn').style.display='inline-block'; };
+  window._hideRZ=function(){ document.getElementById('resetZoomBtn').style.display='none'; };
+
+  /* resetZoom: manually restore y-defaults + re-apply period (no chart.resetZoom()) */
+  window.resetZoom=function(){
+    /* Vuelve al período por defecto (M-2 TD) */
+    curPeriod='m1td';
+    document.querySelectorAll('.pbtn').forEach(function(b){ b.classList.remove('pon'); });
+    var defBtn=document.querySelector('.pbtn[data-p="m1td"]');
+    if(defBtn) defBtn.classList.add('pon');
+    /* Reset Y al rango original */
+    chart.options.scales.y.min=1200;
+    chart.options.scales.y.max=1900;
+    applyPeriod();
+    var rzB=document.getElementById('resetZoomBtn'); if(rzB) rzB.style.display='none';
+  };
+
+  /* Wrap setPeriod to reset y-zoom before switching period */
+  var _origSP=window.setPeriod;
+  window.setPeriod=function(btn){
+    if(chart){
+      var isP=(mode==='proj'),isB=(mode==='brecha');
+      chart.options.scales.y.min=isB?undefined:isP?1300:1000;
+      chart.options.scales.y.max=isB?undefined:isP?2200:1950;
+    document.querySelector('.chart-wrap').style.display=isF?'none':'block';
+    }
+    _origSP(btn);
+    window._hideRZ();
+  };
+
+  /* ── CANVAS DRAG INTERACTIONS ── */
+  var _cvs=document.getElementById('mc3');
+  var _ad={on:false,mode:null,sx:0,sy:0,x0min:0,x0max:0,y0min:0,y0max:0};
+
+  _cvs.addEventListener('mousedown',function(e){
+    if(!chart) return;
+    var r=_cvs.getBoundingClientRect();
+    var mx=e.clientX-r.left, my=e.clientY-r.top;
+    var ca=chart.chartArea;
+    if(my>ca.bottom+2){
+      /* x-axis area → pan dates */
+      _ad.mode='xpan'; _ad.on=true; _ad.sx=e.clientX;
+      _ad.x0min=chart.scales.x.min||0; _ad.x0max=chart.scales.x.max||((mode==='proj')?IDX_END:IDX_HIST_END);
+      e.preventDefault(); _cvs.style.cursor='ew-resize';
+    } else if(mx<ca.left-2){
+      /* y-axis area → zoom prices */
+      _ad.mode='yzoom'; _ad.on=true; _ad.sy=e.clientY;
+      _ad.y0min=chart.scales.y.min; _ad.y0max=chart.scales.y.max;
+      e.preventDefault(); _cvs.style.cursor='ns-resize';
+    } else if(mx>=ca.left&&mx<=ca.right&&my>=ca.top&&my<=ca.bottom){
+      /* chart area → pan (useful after zoom) */
+      _ad.mode='chartpan'; _ad.on=true; _ad.sx=e.clientX; _ad.sy=e.clientY;
+      _ad.x0min=chart.scales.x.min||0; _ad.x0max=chart.scales.x.max||((mode==='proj')?IDX_END:IDX_HIST_END);
+      _ad.y0min=chart.scales.y.min; _ad.y0max=chart.scales.y.max;
+      _cvs.style.cursor='grabbing';
+      /* don't preventDefault here so tooltips still work */
+    }
+  });
+
+  window.addEventListener('mousemove',function(e){
+    if(!_ad.on) return;
+    if(_ad.mode==='xpan'||_ad.mode==='chartpan'){
+      var dx=e.clientX-_ad.sx;
+      var xs=chart.scales.x;
+      var range=_ad.x0max-_ad.x0min;
+      if(range<=0) return;
+      var xMax=(mode==='proj')?35:IDX_HIST_END;
+      var delta=Math.round(-dx*range/xs.width);
+      var updated=false;
+      if(_ad.mode==='xpan'){
+        /* x-axis drag: ZOOM dates — drag right=zoom in, drag left=zoom out */
+        var factor=Math.pow(1.003,-dx);  /* right→smaller range, left→bigger */
+        var center=(_ad.x0min+_ad.x0max)/2;
+        var half=range/2*factor;
+        var nmin=Math.max(0,Math.round(center-half));
+        var nmax=Math.min(xMax,Math.round(center+half));
+        if(nmax-nmin>=5){
+          chart.options.scales.x.min=nmin;
+          chart.options.scales.x.max=nmax;
+          updated=true;
+        }
+      } else if(_ad.mode==='chartpan'){
+        /* chart-area drag: pan only — keep range width FIXED, just slide */
+        var nmin=_ad.x0min+delta, nmax=_ad.x0max+delta;
+        if(nmin<0){ nmin=0; nmax=range; }
+        if(nmax>xMax){ nmax=xMax; nmin=xMax-range; }
+        chart.options.scales.x.min=Math.round(nmin);
+        chart.options.scales.x.max=Math.round(nmax);
+        updated=true;
+      }
+      /* pan Y axis with vertical drag (chartpan only) */
+      if(_ad.mode==='chartpan'){
+        var dy=e.clientY-_ad.sy;
+        var ys=chart.scales.y;
+        var yrange=_ad.y0max-_ad.y0min;
+        /* NO Math.round — fractional delta para movimiento suave en brecha */
+        var ydelta=dy*yrange/ys.height;
+        var yLo=mode==='brecha'?-5:500, yHi=mode==='brecha'?60:3000;
+        var nymin=Math.max(yLo,_ad.y0min+ydelta);
+        var nymax=Math.min(yHi,_ad.y0max+ydelta);
+        if(mode==='brecha'){ nymin=Math.round(nymin*10)/10; nymax=Math.round(nymax*10)/10; }
+        if(nymax-nymin>(mode==='brecha'?0.5:80)){
+          chart.options.scales.y.min=nymin;
+          chart.options.scales.y.max=nymax;
+          updated=true;
+        }
+      }
+      if(updated){
+        if(!window._rafPending){
+          window._rafPending=true;
+          requestAnimationFrame(function(){
+            window._rafPending=false;
+            chart.update('none');
+            window._showRZ();
+          });
+        }
+      }
+    } else if(_ad.mode==='yzoom'){
+      var dy=e.clientY-_ad.sy;
+      var f=Math.pow(1.004,-dy);
+      var ctr=(_ad.y0max+_ad.y0min)/2;
+      var half=(_ad.y0max-_ad.y0min)/2*f;
+      var yMinLim=mode==='brecha'?-10:500, yMaxLim=mode==='brecha'?100:3000;
+      var minDiff=mode==='brecha'?0.5:80;
+      var nmin2=Math.max(yMinLim,ctr-half);
+      var nmax2=Math.min(yMaxLim,ctr+half);
+      if(mode==='brecha'){ nmin2=Math.round(nmin2*10)/10; nmax2=Math.round(nmax2*10)/10; }
+      if(nmax2-nmin2>minDiff){
+        chart.options.scales.y.min=nmin2;
+        chart.options.scales.y.max=nmax2;
+        chart.update('none');
+        window._showRZ();
+      }
+    }
+  });
+
+  window.addEventListener('mouseup',function(){
+    if(_ad.on){ _ad.on=false; var m=_ad.mode; _ad.mode=null;
+      _cvs.style.cursor=(m==='chartpan')?'grab':'crosshair'; }
+  });
+
+  /* NOTA limpieza tecnica: este bloque (mousemove/dblclick/wheel sobre el mismo canvas mc3)
+     estaba duplicado -- un segundo bloque identico se registraba justo despues. El dblclick
+     duplicado era inofensivo (resetZoom() es idempotente), pero el wheel duplicado hacia que
+     el zoom con Ctrl+rueda corriera a aprox. el doble de velocidad de lo previsto (el mismo
+     calculo de escala se ejecutaba dos veces por tick, sobre el valor ya mutado por el primero).
+     Se dejo una sola copia (la que ya "ganaba" visualmente al registrarse despues). */
+
+
+  _cvs.addEventListener('mousemove',function(e){
+    if(_ad.on || !chart) return;
+    var r=_cvs.getBoundingClientRect();
+    var mx=e.clientX-r.left, my=e.clientY-r.top;
+    var ca=chart.chartArea;
+    if(my > ca.bottom+2) _cvs.style.cursor='ew-resize';
+    else if(mx < ca.left-2) _cvs.style.cursor='ns-resize';
+    else _cvs.style.cursor='crosshair';
+  });
+
+  /* Double-click → reset zoom */
+  _cvs.addEventListener('dblclick',function(){ window.resetZoom(); });
+
+  /* Ctrl+Wheel → Y-axis zoom */
+  _cvs.addEventListener('wheel',function(e){
+    if(e.ctrlKey||e.metaKey){
+      e.preventDefault();
+      var ys=chart.scales.y;
+      var f=e.deltaY>0?1.12:0.88;
+      var ctr=(ys.max+ys.min)/2;
+      var half=(ys.max-ys.min)/2*f;
+      var yLo=mode==='brecha'?-5:500, yHi=mode==='brecha'?60:3000;
+      chart.options.scales.y.min=Math.max(yLo,Math.round(ctr-half));
+      chart.options.scales.y.max=Math.min(yHi,Math.round(ctr+half));
+      chart.update('none'); window._showRZ();
+    }
+  },{passive:false});
+
+  /* Canvas base cursor */
+  _cvs.style.cursor='crosshair';
+
+
+  
+  /* ── SCENARIO TABLE ── */
+  var _scenOpen=false;
+  var _tM=[1900.22, 1953.43, 2004.22, 2052.32, 2097.47];   /* monthly techo Aug-Dec */
+  var _rM=[1476, 1516, 1553, 1597, 1658];     /* REM consenso Aug-Dec */
+
+  function _fmt(v){ return '$'+Math.round(v).toLocaleString('es-AR'); }
+
+  window.toggleScen=function(){
+    _scenOpen=!_scenOpen;
+    document.getElementById('scenPanel').style.display=_scenOpen?'':'none';
+    document.getElementById('scenToggle').textContent=
+      (_scenOpen?'▲':'▼')+' Ver tabla de escenarios';
+    if(_scenOpen) window.renderScen();
+  };
+
+  window.renderScen=function(){
+    var inp=document.getElementById('brechaInp');
+    var br=inp?parseFloat(inp.value)||15:15;
+    /* Brecha actual dinámica */
+    var curBr=(brechaVals&&lri>=0&&brechaVals[lri]!=null)?+brechaVals[lri].toFixed(1):21.6;
+    var curBrFactor=1+curBr/100;
+    var rows=[
+      {cls:'row-techo', label:'Techo proyectado',
+        vals:_tM.map(function(t){return t;})},
+      {cls:'', label:'Mantiene brecha '+curBr.toFixed(1)+'%',
+        vals:_tM.map(function(t){return t/curBrFactor;})},
+      {cls:'', label:'Brecha 5%',
+        vals:_tM.map(function(t){return t/1.05;})},
+      {cls:'', label:'REM consenso',
+        vals:_rM},
+      {cls:'row-custom', isCustom:true,
+        vals:_tM.map(function(t){return t/(1+br/100);})}
+    ];
+    document.getElementById('scenBody').innerHTML=rows.map(function(r){
+      var lbl=r.isCustom
+        ? '<span style="color:var(--txt3)">Brecha&nbsp;</span>'+
+          '<input id="brechaInp" class="brecha-inp" type="number" min="0" max="99" '+
+          'value="'+br+'" oninput="window.renderScen()">'+
+          '<span style="color:var(--txt3)">&nbsp;%</span>'
+        : r.label;
+      return '<tr class="'+r.cls+'"><td>'+lbl+'</td>'+
+        r.vals.map(function(v){return '<td>'+_fmt(v)+'</td>';}).join('')+
+        '</tr>';
+    }).join('');
+  };
+
+
+  /* ── PERCENTIL HISTÓRICO DE BRECHA ─────────────────────────────────── */
+  function updatePercentil(){
+    var actual = brechaVals[lri];
+    if(actual == null) return;
+    var validos = brechaVals.filter(function(v){ return v !== null; });
+    // Percentil serie completa
+    var pHist = Math.round(
+      validos.filter(function(v){ return v < actual; }).length / validos.length * 100
+    );
+    // Percentil últimos 6M (~126 ruedas)
+    var v6m = validos.slice(Math.max(0, validos.length - 126));
+    var p6M = Math.round(
+      v6m.filter(function(v){ return v < actual; }).length / v6m.length * 100
+    );
+    var elH = document.getElementById('pctHist');
+    var el6 = document.getElementById('pct6m');
+    // Mostrar como "mayor al X% de los días"
+    var label = pHist > 75 ? 'ALTA' : pHist < 25 ? 'BAJA' : 'MEDIA';
+    var col   = pHist > 75 ? 'var(--amber)' : pHist < 25 ? 'var(--teal)' : 'var(--txt3)';
+    if(elH) elH.textContent = label + ' · ' + pHist + '% días hist';
+    if(el6) el6.textContent = p6M + '% días 6M';
+    var row = document.getElementById('pctRow');
+    if(row) row.style.color = col;
+  }
+
+
+
+
+  function fmt$(v){ return v==null?'—':'$'+Math.round(v).toLocaleString('es-AR'); }
+
+
+
+
+  lri=hS.reduce(function(mx,s,i){return s!=null?i:mx;},-1);
+  /* Actualizar footer con fecha real del último dato (formato "D mes AAAA", consistente con siopelDate) */
+  (function(){
+    var el=document.getElementById('footerFecha');
+    if(el&&lri>=0&&hDates[lri]){
+      var MESES_ES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+      var p=hDates[lri].split('-');
+      el.textContent=parseInt(p[2])+' '+MESES_ES[parseInt(p[1])-1]+' '+p[0];
+    }
+  })();
+
+  /* ── STALE-DATA CHECK (simple, sin dependencias) ──────────────────────
+     SIOPEL se actualiza automaticamente todos los dias habiles (cron).
+     Umbral: si el ultimo dato real tiene mas de STALE_DAYS_SIOPEL dias
+     de antiguedad (calendario, para tolerar un fin de semana largo),
+     se considera desactualizado y se muestra un aviso discreto. */
+  var STALE_DAYS_SIOPEL = 4;
+  (function(){
+    if(lri<0 || !hDates[lri]) return;
+    var lastDate = new Date(hDates[lri]+'T00:00:00');
+    var today = new Date(); today.setHours(0,0,0,0);
+    var diasDesde = Math.round((today - lastDate) / 86400000);
+    if(diasDesde > STALE_DAYS_SIOPEL){
+      var el = document.getElementById('footerFecha');
+      if(el && el.parentNode){
+        var warn = document.createElement('span');
+        warn.style.color = 'var(--accent)';
+        warn.style.marginLeft = '6px';
+        warn.textContent = '⚠ dato con '+diasDesde+' días de antigüedad';
+        el.parentNode.insertBefore(warn, el.nextSibling);
+      }
+    }
+  })();
+
+  chart.options.animation={duration:0};
+  sw('hist');
+  setAvgWindow(curWindow, document.querySelector('#winRow [data-w="'+curWindow+'"]'));
+  updatePercentil();
+  applyPeriod();
+  chart.options.animation={duration:350,easing:'easeInOutQuart'};
+
+  /* ── LIVE INTRADAY — MAE via /api/dolar ─────────────────────────────
+     FUENTES:
+       - Mercado ABIERTO (lun-vie 10:00-15:00 AR): MAE (SIOPEL UST$T) → badge EN VIVO verde
+       - CIERRE PROV. (15:00-16:30 AR): último precio de MAE → badge naranja + pasa al hero
+       - Fuera de horario (16:30-10:00 AR): badge oculto
+       - Cierre oficial diario (~15:15 AR): GitHub Actions → API MAE → persiste en hS[]
+     El cierre oficial lo persiste GitHub Actions. */
+  (function(){
+    var badge   = document.getElementById('liveBadge');
+    var timeEl  = document.getElementById('liveTime');
+    var labelEl = badge ? badge.querySelector('.live-label') : null;
+    var heroWrap= document.querySelector('.bb-hero-wrap');
+    if(!badge||!labelEl) return;
+
+    var lastLivePrice = null; /* último precio válido de MAE */
+    var lastLivePriceDate = null; /* fecha (AR, YYYY-MM-DD) en que se capturo -- para no
+      arrastrar un precio de un dia anterior (ej. viernes tarde) a la mañana del lunes */
+
+    function hoyIso(){
+      var ar=new Date(new Date().toLocaleString('en-US',{timeZone:'America/Argentina/Buenos_Aires'}));
+      return ar.getFullYear()+'-'+String(ar.getMonth()+1).padStart(2,'0')+'-'+String(ar.getDate()).padStart(2,'0');
+    }
+
+    function marketState(){
+      var ar=new Date(new Date().toLocaleString('en-US',{timeZone:'America/Argentina/Buenos_Aires'}));
+      var d=ar.getDay(), m=ar.getHours()*60+ar.getMinutes();
+      if(d===0||d===6) return 'hidden';
+      if(m>=600&&m<900)  return 'open';    /* 10:00-14:59 */
+      if(m>=900&&m<990)  return 'prov';    /* 15:00-16:29 */
+      return 'hidden';                     /* 16:30+ → oculto */
+    }
+
+    function fmt(v){
+      return '$'+parseFloat(v).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
+    }
+
+    function positionBadge(){
+      if(window.innerWidth<=768) return;
+      var priceDiv=document.getElementById('siopelVal');
+      if(priceDiv&&badge) badge.style.left=(priceDiv.offsetWidth+24)+'px';
+    }
+
+    function showBadge(){
+      requestAnimationFrame(function(){
+        positionBadge();
+        badge.classList.add('visible');
+      });
+    }
+
+    function renderDelta(elId, curPrice, basePrice){
+      var el = document.getElementById(elId);
+      if(!el || curPrice==null || basePrice==null) return;
+      var _ds = +(curPrice - basePrice).toFixed(2);
+      var _pct = (Math.abs(_ds)/basePrice*100).toFixed(2);
+      var fmt$=function(v){var n=Math.round(Math.abs(v)*10)/10;return '$'+n.toLocaleString('es-AR');};
+      el.innerHTML='<span class="'+(_ds>=0?'dUp':'dDn')+'">'+
+        (_ds>=0?'▲ +':'▼ ')+fmt$(_ds)+'</span>'+
+        '<span style="color:var(--txt3);font-size:10px"> ('+(_ds>=0?'+':'')+_pct+'%)</span>';
+    }
+
+    function realLri(){
+      /* Recalcula el indice del ultimo dato real de forma local e independiente --
+         NO depender de la variable global 'lri', que se resetea y se vuelve a
+         calcular en varios puntos del script (ver auditoria); leerla desde aca
+         corria el riesgo de agarrarla en un momento en que todavia valia -1,
+         mostrando PROVISORIO aunque el cierre real de hoy ya estuviera cargado. */
+      return hS.reduce(function(mx,s,i){return s!=null?i:mx;},-1);
+    }
+
+    function showProv(){
+      if(!lastLivePrice) return;
+      var _lri = realLri();
+      /* Mercado cerrado: el provisorio pasa a ocupar el lugar del precio "real" (hero
+         principal) -- ya no hay un numero en vivo aparte que mostrar, se oculta liveVal */
+      var heroPrice = document.getElementById('siopelVal');
+      if(heroPrice) heroPrice.textContent = fmt(lastLivePrice);
+      if(_lri>=0) renderDelta('deltaSiopelSub', lastLivePrice, hS[_lri]);
+      var lv=document.getElementById('liveVal'); if(lv) lv.style.display='none'; var ld=document.getElementById('liveDelta'); if(ld) ld.innerHTML='';
+      timeEl.textContent = 'Cierre provisorio';
+      labelEl.innerHTML = '<span class="live-dot" style="background:var(--accent);animation:none"></span>PROVISORIO';
+      badge.classList.add('visible');
+      badge.classList.remove('closed');
+      positionBadge();
+      if(typeof window.setProvisorio==='function') window.setProvisorio(lastLivePrice);
+    }
+
+    function resetToOfficial(){
+      /* Fuera de horario: el hero deberia reflejar el cierre oficial -- PERO solo si
+         hS[lri] ya corresponde a HOY. Si el cron todavia no cargo el cierre de hoy,
+         mejor mantener el ultimo precio en vivo capturado HOY que retroceder al de
+         ayer. Si lastLivePrice es de un dia anterior (ej. viernes tarde, visto el
+         lunes a la mañana), NO se usa -- mostrar el ultimo cierre real tal cual. */
+      var _lri = realLri();
+      if(_lri<0) return;
+      var lv=document.getElementById('liveVal'); if(lv) lv.style.display='none'; var ld=document.getElementById('liveDelta'); if(ld) ld.innerHTML='';
+      var todayIso = hoyIso();
+      var hSesHoy = (typeof hDates!=='undefined' && hDates[_lri]===todayIso);
+      if(!hSesHoy && lastLivePrice && lastLivePriceDate===todayIso){
+        return; /* dejar lo que ya se mostro en vivo hoy, no retroceder */
+      }
+      if(typeof window.setProvisorio==='function') window.setProvisorio(null);
+      var heroPrice = document.getElementById('siopelVal');
+      if(heroPrice) heroPrice.textContent = fmt(hS[_lri]);
+      var elDS = document.getElementById('deltaSiopelSub');
+      if(elDS && _lri>=1 && hS[_lri-1]!=null){
+        var _ds = +(hS[_lri]-hS[_lri-1]).toFixed(2);
+        var _pct = (Math.abs(_ds)/hS[_lri-1]*100).toFixed(2);
+        var fmt$=function(v){var n=Math.round(Math.abs(v)*10)/10;return '$'+n.toLocaleString('es-AR');};
+        elDS.innerHTML='<span class="'+(_ds>=0?'dUp':'dDn')+'">'+
+          (_ds>=0?'▲ +':'▼ ')+fmt$(_ds)+'</span>'+
+          '<span style="color:var(--txt3);font-size:10px"> ('+(_ds>=0?'+':'')+_pct+'%)</span>';
+      }
+    }
+
+    function hoyEsOficial(){
+      /* true si el ultimo dato real (recalculado local, ver realLri) corresponde
+         a la fecha de hoy, O si hoy no es dia habil (sabado/domingo) y el ultimo
+         dato es reciente -- en fin de semana no hay ningun cierre nuevo por venir,
+         asi que lo que ya esta cargado (el cierre del viernes) es definitivo, no
+         "provisorio". Sin este chequeo, un sabado/domingo se quedaba esperando
+         para siempre un cierre de "hoy" que nunca iba a llegar. */
+      var _lri = realLri();
+      if(_lri<0 || typeof hDates==='undefined') return false;
+      var ar=new Date(new Date().toLocaleString('en-US',{timeZone:'America/Argentina/Buenos_Aires'}));
+      var d = ar.getDay();
+      if(d===0 || d===6){
+        /* fin de semana: con que el ultimo dato sea de los ultimos 4 dias corridos
+           alcanza para tratarlo como definitivo (cubre viernes visto en sabado o domingo) */
+        var todayMidnight = new Date(ar.getFullYear(), ar.getMonth(), ar.getDate());
+        var lastDate = new Date(hDates[_lri]+'T00:00:00');
+        var diffDays = Math.round((todayMidnight - lastDate) / 86400000);
+        return diffDays>=0 && diffDays<=4;
+      }
+      var todayIso = ar.getFullYear()+'-'+String(ar.getMonth()+1).padStart(2,'0')+'-'+String(ar.getDate()).padStart(2,'0');
+      return hDates[_lri]===todayIso;
+    }
+
+    var _pageBaselineHtml = null;
+    var _checkingUpdate = false;
+    function checkForUpdates(){
+      /* Generalizado: la pagina es estatica (ver explicacion en el commit anterior) --
+         esto no chequea solo el cierre de SIOPEL, sino CUALQUIER cambio publicado
+         (un futuro, el REM, un texto, lo que sea). Se guarda una copia del HTML tal
+         como se cargo esta pestaña, y cada 2 minutos se compara byte a byte contra
+         lo que hay publicado ahora -- si difiere en algo, se recarga sola. */
+      if(_checkingUpdate) return;
+      _checkingUpdate = true;
+      fetch('/', {cache:'no-store'})
+        .then(function(r){ return r.text(); })
+        .then(function(html){
+          if(_pageBaselineHtml===null){
+            _pageBaselineHtml = html; /* primera lectura: solo establece la referencia */
+            return;
+          }
+          if(html !== _pageBaselineHtml){
+            location.reload();
+          }
+        })
+        .catch(function(){})
+        .finally(function(){ _checkingUpdate=false; });
+    }
+
+    var fetchingProv=false;
+    function fetchProvisorio(){
+      if(fetchingProv)return;
+      fetchingProv=true;
+      /* Intentar conseguir un precio provisorio (recien llegado a la pagina, sin
+         lastLivePrice capturado -- ej. rueda ya termino pero el cron todavia no cargo
+         el cierre real). Mismo fetch que ya se usaba dentro de 'prov'. */
+      fetch('/api/dolar',{cache:'no-store'})
+        .then(function(r){if(!r.ok)throw new Error('MAE '+r.status);return r.json();})
+        .then(function(data){
+          if(data.fecha!==hoyIso()||hoyEsOficial())return;
+          var m=data.mayorista,price=typeof m==='object'?m.price:m;
+          if(Number.isFinite(Number(price))&&Number(price)>0){
+            lastLivePrice=Number(price);
+            lastLivePriceDate=data.fecha;
+            showProv();
+          }
+        })
+        .catch(function(){})
+        .finally(function(){fetchingProv=false;});
+    }
+
+    function fetchLive(){
+      var state = marketState();
+
+      if(state==='hidden'){
+        var ar=new Date(new Date().toLocaleString('en-US',{timeZone:'America/Argentina/Buenos_Aires'}));
+        var d=ar.getDay(), m=ar.getHours()*60+ar.getMinutes();
+        var isWeekday = d>=1 && d<=5;
+        /* 'hidden' cubre DOS situaciones distintas: (a) todavia no abrio el mercado
+           hoy (antes de las 10) -- ahi no hay nada "pendiente" todavia, se muestra el
+           ultimo cierre real limpio, sin PROVISORIO; (b) ya cerro hace rato (16:30+) o
+           es fin de semana -- ahi si corresponde seguir buscando/mostrando el
+           provisorio hasta que llegue el real. */
+        var yaPasoElCierreDeHoy = !isWeekday || m>=990;
+        if(yaPasoElCierreDeHoy && !hoyEsOficial()){
+          if(isWeekday){if(lastLivePrice && lastLivePriceDate===hoyIso())showProv();fetchProvisorio();}
+          return;
+        }
+        badge.classList.remove('visible','closed');
+        resetToOfficial();
+        return;
+      }
+
+      if(state==='prov'){
+        if(hoyEsOficial()){
+          badge.classList.remove('visible','closed');resetToOfficial();return;
+        }
+        if(lastLivePrice&&lastLivePriceDate===hoyIso())showProv();
+        fetchProvisorio();
+        return;
+      }
+
+      /* state === 'open' */
+      fetch('/api/dolar')
+        .then(function(r){return r.json();})
+        .then(function(data){
+          if(data.fecha!==hoyIso()||marketState()!=='open')return;
+          var m=data.mayorista;
+          if(!m) return;
+          var price=typeof m==='object'?m.price:m;
+          if(!price||isNaN(parseFloat(price))) return;
+          lastLivePrice = parseFloat(price); /* guardar para uso en estado prov */
+          lastLivePriceDate = hoyIso();
+          var lv=document.getElementById('liveVal');
+          if(lv){ lv.textContent=fmt(price); lv.style.display='block'; }
+          var _lr=realLri(); if(_lr>=0) renderDelta('liveDelta', parseFloat(price), hS[_lr]); /* variacion vs ultimo cierre cargado */
+          var ar=new Date(new Date().toLocaleString('en-US',{timeZone:'America/Argentina/Buenos_Aires'}));
+          timeEl.textContent='Últ. tick '+String(ar.getHours()).padStart(2,'0')+':'+String(ar.getMinutes()).padStart(2,'0')+':'+String(ar.getSeconds()).padStart(2,'0');
+          labelEl.innerHTML='<span class="live-dot"></span>EN VIVO';
+          badge.classList.remove('closed');
+          showBadge();
+          if(typeof window.setProvisorio==='function') window.setProvisorio(lastLivePrice);
+        })
+        .catch(function(e){ console.warn('[live] fetch error:', e); });
+    }
+
+    fetchLive();
+    setTimeout(positionBadge, 50);
+    setInterval(fetchLive, 60000);
+    window.addEventListener('resize', positionBadge);
+    checkForUpdates(); /* primera vez: solo establece la referencia, no recarga */
+    setInterval(checkForUpdates, 120000); /* cada 2 min, siempre -- no solo en horario de mercado */
+  })();
+
+})();
+</script>
+<script>
+(function(){
+  function boot(){var src=document.getElementById('appMain'),el=document.createElement('script');el.text=src.textContent;document.body.appendChild(el);}
+  (window.BANDS_FEED_READY||Promise.resolve()).then(boot,boot);
+})();
+</script>
+</div><!-- /container -->
+</body>
+</html>
++fmtFutTablePrice(dic.fut,1) : '—';
       if(elUS) elUS.textContent = dic ? (dic.dias+' días al venc.') : '—';
 
       var elFV=document.getElementById('futMValFwd');
