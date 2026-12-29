@@ -1,0 +1,59 @@
+name: Audit official 2026 historical series (read only)
+on:
+  push:
+    branches: [audit/historicos-2026-1229]
+permissions:
+  contents: read
+jobs:
+  a3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Query official A3 adjustments in monthly windows
+        run: |
+          python - <<'PY'
+          import sys, json, datetime as dt, calendar
+          sys.path.insert(0,'scripts')
+          from sync_futuros_a3 import pull
+          for month in range(1,13):
+              start=dt.date(2026,month,1)
+              end=min(dt.date(2026,month,calendar.monthrange(2026,month)[1]),dt.date(2026,12,28))
+              try:
+                  values=pull(start,end)
+                  print('A3_MONTH',month,len(values),sum(map(len,values.values())),flush=True)
+                  for day,rows in sorted(values.items()):
+                      print('A3_ROW',json.dumps([day,{k:v['settlement'] for k,v in rows.items()}],separators=(',',':')),flush=True)
+              except Exception as exc:
+                  print('A3_ERROR',month,str(exc),flush=True)
+          PY
+  bcra:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Read A3500 official daily series
+        run: |
+          python - <<'PY'
+          import json, urllib.request, urllib.parse
+          base='https://api.bcra.gob.ar/estadisticas/v4.0/monetarias'
+          def get(url):
+              with urllib.request.urlopen(urllib.request.Request(url,headers={'Accept':'application/json','User-Agent':'Seguimiento-FX historical audit'}),timeout=40) as res:
+                  return json.load(res)
+          meta=get(base+'?idVariable=5')
+          print('BCRA_META',json.dumps(meta,ensure_ascii=False),flush=True)
+          desc=[x for x in meta.get('results',[]) if x.get('idVariable')==5]
+          assert len(desc)==1 and ('referencia' in desc[0].get('descripcion','').lower() or '3500' in desc[0].get('descripcion','')), 'Variable 5 not verified as reference FX'
+          obj=get(base+'/5?desde=2026-01-01&hasta=2026-12-28&limit=1000&offset=0')
+          result=obj['results']
+          assert len(result)==1 and result[0]['idVariable']==5
+          rows=result[0]['detalle']
+          print('BCRA_COUNT',len(rows),json.dumps(obj.get('metadata')),flush=True)
+          for row in sorted(rows,key=lambda x:x['fecha']):
+              print('BCRA_ROW',json.dumps([row['fecha'],row['valor']],separators=(',',':')),flush=True)
+          PY
