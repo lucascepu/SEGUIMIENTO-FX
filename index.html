@@ -544,7 +544,7 @@ window.BANDS_FEED_READY=(function(){
       <br><br>
       Los percentiles describen la dispersión de las respuestas, no intervalos de probabilidad. Las referencias de largo plazo se muestran sin interpolar.
       <br><br>
-      A3500 y REM son promedios mensuales; el techo corresponde al fin de mes. Los futuros (vencimiento del contrato) se omiten hasta validar cierres actualizados.
+      A3500 y REM son promedios mensuales. El techo se toma al vencimiento exacto de cada futuro o al fin de mes si no hay futuro comparable.
     </div>
   </details>
 </div>
@@ -623,9 +623,9 @@ window.BANDS_FEED_READY=(function(){
       <!-- Nota fuente -->
       <div style="font-size:10px;color:var(--txt3);margin-top:8px;line-height:1.5" id="futNota">
         <span id="futSourceLine">Cierre ROFEX 15 dic 2026 · respaldo manual</span><br>
-        REM: promedio mensual; futuros: precio al vencimiento. Techo: REM Tracker.<br>
+        REM: promedio mensual; futuros: precio al vencimiento. Techo y brecha: REM Tracker, fecha exacta del contrato.<br>
         <span id="futSpotLine"></span> · Volumen de ajuste en contratos. En rueda se indica la hora de cada operación disponible.<br>
-        TNA = ((Futuro/Spot)−1) × 365/días · TEM = ((Futuro/Spot)^(30/días)−1). Vencimientos según calendario hábil estimado.
+        TNA = ((Futuro/Spot)−1) × 365/días · TEM = ((Futuro/Spot)^(30/días)−1). Vencimientos oficiales de A3 (CEM2). Sin fecha o banda diaria verificable, se muestra —.
       </div>
     </div>
 
@@ -1106,7 +1106,6 @@ window.BANDS_FEED_READY=(function(){
 
   /* ── FUTUROS ─────────────────────────────────────────────────────────── */
   var FUT_REM   = BANDS.futRem; /* medianas REM publicadas (feed); sin interpolar */
-  var FUT_TECHO = BANDS.futTecho; /* feed REM Tracker; sin valores propios */
   // Respaldo manual únicamente si el snapshot oficial no está disponible.
   /* REM: medianas mensuales de TC publicadas en los relevamientos (vía feed de REM Tracker). Sin interpolar. */
   /* MEP/CCL -- 2026: fuente Zion (normaliza Ambito Financiero + ArgentinaDatos). 2025: MEP = Rava (cierre), CCL = Ambito (cierre); sin 28-feb-2025 (falta CCL) ni 02-may-2025 (fila corrupta de Rava) */
@@ -1117,7 +1116,7 @@ window.BANDS_FEED_READY=(function(){
   var hCCL=[1174.59,1186.04,1187.05,1186.07,1184.88,1184.98,1188.33,1196.75,1191.05,1194.14,1180.53,1187.63,1195.98,1189.33,1187.49,1187,1164.77,1176.15,1175.5,1181.87,1180.7,1185.97,1195.55,1199.7,1200.48,1201.96,1203.17,1190.38,1189.68,1185.19,1191.08,1197.21,1210.61,1215.71,1207.55,1214.76,1218.15,1213.16,1208.21,1219.99,1224.07,1219.98,1241.44,1227.65,1219.73,1231.63,1226.42,1229.63,1233.48,1239.88,1254.99,1299.01,1291.86,1283.89,1286.95,1297.05,1299.63,1298.77,1309.15,1319.46,1307.92,1320.37,1337.05,1360.25,1368.39,1342.03,1367.3,1340.47,1256.04,1242,1177.11,1132.46,1153.59,1181.79,1199.67,1201.15,1190.97,1188.67,1195.73,1211.65,1211.31,1165.4,1157.44,1159.25,1155.98,1158.28,1158.28,1166.04,1178.82,1162.59,1171.71,1162.14,1163.2,1165.18,1151.25,1171.98,1175.33,1194.22,1204.92,1196.18,1199.76,1201.49,1193.41,1194.81,1198.27,1193.85,1193.28,1187.02,1200.37,1204.75,1172.16,1157.71,1182.97,1183.95,1199.2,1200.16,1203.26,1210.25,1233.08,1235.72,1242.12,1249.12,1279.75,1261.75,1275.55,1273.83,1275.58,1295.52,1279.56,1274,1285.59,1301,1289.78,1257.9,1266.99,1277.13,1293.91,1299.75,1290,1320,1358.82,1366.9,1361.3,1348.66,1337.94,1334.66,1336.37,1328.62,1324.07,1319.71,1310.48,1300.74,1304,1305.65,1311.61,1324.36,1333.81,1361.89,1354.94,1354.79,1347.64,1355.27,1391.51,1372,1371.58,1380.95,1390.52,1439.27,1439.73,1436.89,1446.32,1481.12,1500.53,1482.49,1499.85,1564.1,1567.06,1440.87,1415.08,1391.27,1403.46,1470.23,1496.06,1541.77,1573.08,1548.41,1525.88,1516.64,1560.11,1543.41,1453.22,1438.69,1440.12,1475.34,1461.69,1491.34,1543.69,1569.99,1607.69,1612.06,1551.33,1567.21,1459.46,1485.89,1487.2,1491.01,1506.53,1521.99,1513.25,1495.4,1493.63,1471.3,1476.89,1476.05,1477.42,1486.56,1483.98,1494.06,1471.5,1472.37,1492.07,1502.4,1509.85,1521.83,1532.66,1523.74,1518.74,1496.85,1519.74,1508.97,1511,1512.86,1507.47,1508.06,1496.94,1508.46,1508.79,1528.81,1544.69,1556.53,1552.02,1555.81,1542.52,1530.7,1526.89,1526.89,1530.7,1527.22,1521.34,1524.82,1524.82,1545.86,1544.75,1539.65,1533.17,1530.92,1528.86,1528.37,1522.32,1527.86,1515.32,1519.73,1512.63,1483.62,1506.32,1504.11,1507.36,1516.38,1503.74,1497.4,1515.25,1493.78,1494.76,1493.04,1497.09,1506.81,1488.04,1480.06,1477.67,1475.83,1481.01,1473.06,1473.69,1457.39,1446.72,1446.58,1439.75,1441.16,1444.5,1465.76,1480.12,1460.27,1468.46,1483.49,1471.19,1466.96,1479.1,1473.65,1462.51,1456.26,1457.29,1469.49,1473.91,1470.1,1470.98,1469.23,1467.56,1461.86,1470.47,1453.16,1447.32,1474.05,1486.17,1475.35,1489.88,1477.45,1477.45,1480.83,1485.31,1478.85,1477.36,1473.47,1467.09,1472.99,1452.0,1453.18,1462.24,1457.34,1471.89,1473.27,1482.04,1498.11,1522.4,1499.68,1489.16,1500.76,1504.2,1496.99,1480.45,1479.87,1484.76,1486.23,1479.79,1475.7,1483.3,1481.04,1487.87,1486.45,1490.48,1491.11,1478.99,1487.48,1487.48,1488.94,1481.25,1485.51,1487.79,1490.97,1504.91,1514.73,1446.68,1511.96,1526.57,1517.24,1508.42,1493.64,1492.44,1490.98,1496.4,1504.77,1508.28,1489.34,1529.85,1553.35,1580.44,1546.35,1541.96,1554.73,1557.72,1567.06,1575.46,1596.22,1572.44,1573.26,1575.92,1600.34,1560.67,1568.05,1557.98,1559.94,1566.68,1576.13,1572.76,1565.28,1564.84,1585.84,1600.02,1597.02,1600.18,1585.68,1556.73,1576.04,1580.95,1583.5,1581.14,1559.42,1582.44,1584.87,1610.41,1585.15,1580.29,1579.08,1570.04,1577.2,1573.87,1582.72,1595.31,1600.29,1598.65,1601.64,1601.16,1608.15,1596.05,1595.31,1588.97,1588.5,1582.59,1568.89,1591.0,1591.5,1598.02,1595.68,1593.64,1596.74,1595.91,1594.06,1587.52,1576.45,1606.83,1612.84,1614.17,1599,1624.25,1614.39,1619.12,1621.55,1625.13,1602.73,1613.6,1609.31,1609.53,1611.26,1599.86,1612.1,1613.22,1613.43,1613.31,1623.98,1623.76,1636.52,1632.41,1648.62,1682.65,1656.48,1658.03,1644.12,1654.04,1653.97,1673.75,1675.87,1678.7,1673.76,1637.43,1656.96,1666.22,1679.19,1677.53,1678.92,1696.41,1717.06,1743.48,1799.14,1795.98,1779.2,1834.47,1754.46,1754.87,1751.89,1759.1,1741.67,1751.98,1736.75,1762.15,1752.25];
 
   var FUT_DEFAULT = {"DIC 26":1634,"ENE 27":1672,"FEB 27":1705,"MAR 27":1744,"ABR 27":1781,"MAY 27":1820.5,"JUN 27":1862,"JUL 27":1900,"AGO 27":1938};
-  var FUT_CLOSE_DATE="2026-12-15",FUT_CLOSE_SPOT=1625,FUT_CLOSE_DAYS={"DIC 26":15,"ENE 27":45,"FEB 27":73,"MAR 27":106,"ABR 27":136,"MAY 27":167,"JUN 27":197,"JUL 27":227,"AGO 27":259},FUT_CLOSE_VOLUME={"DIC 26":355000,"ENE 27":284000,"FEB 27":54000,"MAR 27":26000,"ABR 27":3000,"MAY 27":5000,"JUN 27":null,"JUL 27":null,"AGO 27":3000};
+  var FUT_CLOSE_DATE="2026-12-15",FUT_CLOSE_SPOT=1625,FUT_CLOSE_VOLUME={"DIC 26":355000,"ENE 27":284000,"FEB 27":54000,"MAR 27":26000,"ABR 27":3000,"MAY 27":5000,"JUN 27":null,"JUL 27":null,"AGO 27":3000};
   var futPrices = Object.assign({}, FUT_DEFAULT);
   var futChartInst = null;
   var futView = 'precio'; /* 'precio' | 'tasa' — toggle del grafico de FUTUROS */
@@ -1126,10 +1125,35 @@ window.BANDS_FEED_READY=(function(){
   var futHistLoading = false;
   var futSnapshot = null, futSnapshotRequest = null;
   var futLiveQuotes = {}, futLiveDate = null, futLiveSpot = null, futLivePartial = false;
-  var FUT_EXPIRY = {};
-  Object.keys(FUT_CLOSE_DAYS).forEach(function(k){
-    FUT_EXPIRY[k]=new Date(Date.parse(FUT_CLOSE_DATE+'T00:00:00Z')+FUT_CLOSE_DAYS[k]*86400000).toISOString().slice(0,10);
-  });
+  var FUT_EXPIRY = {}; /* solo catálogo A3; no inferir fechas del calendario */
+  /* BEGIN A3_EXPIRY_MODEL */
+  function exactDate(value){
+    if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+    var ms=Date.parse(value+'T00:00:00Z');
+    return Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===value;
+  }
+  function expiryDays(expiry,reference){
+    if(!exactDate(expiry)||!exactDate(reference))return null;
+    var d=(Date.parse(expiry)-Date.parse(reference))/86400000;
+    return d>=0?d:null;
+  }
+  function expiryBand(bands,expiry){
+    if(!exactDate(expiry))return null;
+    var o=(bands.official||{})[expiry],p=(bands.projected||{})[expiry];
+    if(o)return Number.isFinite(o.techo)&&o.techo>0?{date:expiry,techo:o.techo,status:o.status||'OFICIAL',official:true}:null;
+    if(p&&Number.isFinite(p.techo)&&p.techo>0)
+      return {date:expiry,techo:p.techo,status:p.status||'PROYECTADO',official:false};
+    return null; /* nunca sustituir por el cierre mensual, el día vecino ni interpolar */
+  }
+  function projectionCeiling(row,contract,bands){
+    if(contract){
+      var exact=expiryBand(bands,contract.expiry);
+      return exact?{techo:exact.techo,status:exact.status,official:exact.official,date:exact.date,expiry:true}:
+        {techo:null,status:null,official:false,date:contract.expiry,expiry:true};
+    }
+    return {techo:row.ceiling,status:row.status,official:row.official,date:row.ceilingDate,expiry:false};
+  }
+  /* END A3_EXPIRY_MODEL */
   function futAR(now){
     var date=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Argentina/Buenos_Aires',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
     var time=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Argentina/Buenos_Aires',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(now);
@@ -1147,15 +1171,15 @@ window.BANDS_FEED_READY=(function(){
     futSnapshotRequest=fetch('data/futuros-ultimo.json',{cache:'no-store'}).then(function(r){
       if(!r.ok)throw Error('sin ajuste automático');return r.json();
     }).then(function(x){
-      if(!x||x.kind!=='settlement'||!/^\d{4}-\d{2}-\d{2}$/.test(x.date)||x.date<FUT_CLOSE_DATE||!x.contracts)throw Error('ajuste inválido');
+      if(!x||x.kind!=='settlement'||x.expiry_source!=='A3 CEM2 /api/v2/symbols'||!exactDate(x.date)||x.date<FUT_CLOSE_DATE||!x.contracts)throw Error('ajuste sin vencimientos oficiales verificados');
       var px={},vol={},exp={};
       Object.keys(x.contracts).forEach(function(k){
         var q=x.contracts[k];
-        if(!/^(ENE|FEB|MAR|ABR|MAY|JUN|JUL|AGO|SEP|OCT|NOV|DIC) \d{2}$/.test(k)||!q||!Number.isFinite(q.settlement)||q.settlement<=0||!/^\d{4}-\d{2}-\d{2}$/.test(q.expiry))throw Error('contrato inválido');
+        if(!/^(ENE|FEB|MAR|ABR|MAY|JUN|JUL|AGO|SEP|OCT|NOV|DIC) \d{2}$/.test(k)||!q||!Number.isFinite(q.settlement)||q.settlement<=0||!exactDate(q.expiry)||q.expiry<x.date)throw Error('contrato inválido');
         px[k]=q.settlement;vol[k]=Number.isFinite(q.volume)?q.volume:null;exp[k]=q.expiry;
       });
       if(Object.keys(px).length<10)throw Error('ajuste parcial');
-      if(!futSnapshot||x.date!==futSnapshot.date){
+      if(!futSnapshot||x.date!==futSnapshot.date||JSON.stringify(x.contracts)!==JSON.stringify(futSnapshot.contracts)){
         futHist=null;futFocus=null;
       }
       futSnapshot=x;FUT_DEFAULT=px;FUT_CLOSE_DATE=x.date;FUT_EXPIRY=exp;FUT_CLOSE_VOLUME=vol;
@@ -1244,11 +1268,8 @@ window.BANDS_FEED_READY=(function(){
       return BANDS.remCurrentFx[ym]??null;
     });
     var remLabel='REM '+(BANDS.vintage||'sin dato');
-    var techos = KEYS.map(function(k){
-      var m=['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'].indexOf(k.slice(0,3))+1;
-      var ym='20'+k.slice(-2)+'-'+String(m).padStart(2,'0');
-      return BANDS.monthly[ym]?.techo??FUT_TECHO[k]??null;
-    });
+    var bandasVto = KEYS.map(function(k){return expiryBand(BANDS,FUT_EXPIRY[k]);});
+    var techos = bandasVto.map(function(b){return b?b.techo:null;});
     function fmt$(v){ return v!=null?'$'+v.toLocaleString('es-AR',{maximumFractionDigits:2}):'—'; }
 
     /* ── Tasas implícitas (futuro y REM) — alimentan tabla, tira de métricas y gráfico modo tasa ── */
@@ -1256,8 +1277,7 @@ window.BANDS_FEED_READY=(function(){
     var VENC={};
     KEYS.forEach(function(k){VENC[k]=FUT_EXPIRY[k];});
     function diasAlVenc(k){
-      var d=Math.round((Date.parse(VENC[k])-Date.parse(futLiveDate||FUT_CLOSE_DATE))/86400000);
-      return d>0?d:null;
+      return expiryDays(VENC[k],futLiveDate||FUT_CLOSE_DATE);
     }
     var tasas = KEYS.map(function(k){
       var fut = futPrices[k];
@@ -1289,12 +1309,12 @@ window.BANDS_FEED_READY=(function(){
         var datesF = rango(hDatesF);
         var futsF  = rango(hFutF);
         var siopelF = datesF.map(siopelEnFecha);
-        var vencF = new Date(VENC[futFocus]);
+        var vencF = VENC[futFocus];
         var tnaF = datesF.map(function(d,i){
           var sp = siopelF[i], fu = futsF[i];
           if(!sp || !fu) return null;
-          var dias = Math.round((vencF - new Date(d)) / 86400000);
-          if(dias<=0) return null;
+          var dias = expiryDays(vencF,d);
+          if(!dias) return null;
           return ((fu/sp) - 1) * (365/dias) * 100;
         });
         var fwdF = datesF.map(function(d,i){
@@ -1355,7 +1375,7 @@ window.BANDS_FEED_READY=(function(){
             {label:remLabel, data:rems, borderColor:'#F5C36B',
              borderDash:[6,4], borderWidth:2, pointRadius:4, pointBackgroundColor:'#F5C36B',
              backgroundColor:'transparent', fill:false, tension:.3},
-            {label:'Techo BCRA', data:techos, borderColor:'rgba(245,195,107,.4)',
+            {label:'Techo BCRA al vto.', data:techos, borderColor:'rgba(245,195,107,.4)',
              borderDash:[2,5], borderWidth:1.5,
              pointRadius:3, pointBackgroundColor:'rgba(245,195,107,.6)',
              pointHoverRadius:5, pointBorderWidth:0,
@@ -1413,7 +1433,8 @@ window.BANDS_FEED_READY=(function(){
                 }
                 return isTasa
                   ? '  TNA implícita:  '+c.raw.toFixed(2)+'%'
-                  : '  '+c.dataset.label+':  $'+c.raw.toLocaleString('es-AR',{maximumFractionDigits:2});
+                  : '  '+c.dataset.label+':  $'+c.raw.toLocaleString('es-AR',{maximumFractionDigits:2})+
+                    (c.dataset.label==='Techo BCRA al vto.'&&bandasVto[c.dataIndex]?' · '+bandasVto[c.dataIndex].status:'');
               },
               afterBody:function(items){
                 if(!items.length) return [];
@@ -1425,16 +1446,17 @@ window.BANDS_FEED_READY=(function(){
                   return lines;
                 }
                 /* Detalle extra (Forward/TNA/TEM) solo en modo Precio, curva de hoy, sobre el dataset principal */
-                if(isTasa) return [];
+                var expiration=VENC[KEYS[idx]];
+                var details=['','  Vto. A3: '+(expiration||'sin dato')];
+                if(isTasa) return details;
                 var t = tasas[idx];
-                if(!t) return [];
+                if(!t) return details;
                 var fwd = ((t.fut/siopel)-1)*100;
-                return [
-                  '',
+                return details.concat([
                   '  Forward:  '+(fwd>=0?'+':'')+fwd.toFixed(1)+'%',
                   '  TNA:  '+(t.tna>=0?'+':'')+t.tna.toFixed(2)+'%',
                   '  TEM:  '+(t.tem>=0?'+':'')+t.tem.toFixed(1)+'%'
-                ];
+                ]);
               }
             }
           }
@@ -1480,7 +1502,7 @@ window.BANDS_FEED_READY=(function(){
       if(legP){
         legP.innerHTML = isHistorico
           ? swatch('#78AEDE','Futuro '+futFocus) + swatch('#3fb950','SIOPEL',[5,4])
-          : swatch('#78AEDE','Futuro ROFEX') + swatch('#F5C36B',remLabel,[5,4]) + swatch('rgba(245,195,107,.4)','Techo BCRA',[3,4]);
+          : swatch('#78AEDE','Futuro ROFEX') + swatch('#F5C36B',remLabel,[5,4]) + swatch('rgba(245,195,107,.4)','Techo BCRA al vto.',[3,4]);
         legP.style.display = isTasa ? 'none' : 'flex';
       }
       if(legT){
@@ -1492,7 +1514,7 @@ window.BANDS_FEED_READY=(function(){
     }
 
     /* ── Guardar estado para renderFutTable() y para la tira de métricas ── */
-    _fs = { KEYS:KEYS, futs:futs, rems:rems, techos:techos, tasas:tasas, fmt$:fmt$, siopel:siopel };
+    _fs = { KEYS:KEYS, futs:futs, rems:rems, techos:techos, bandasVto:bandasVto, tasas:tasas, fmt$:fmt$, siopel:siopel };
     renderFutTable();
 
     /* ── Tira de métricas FUTUROS: Último futuro / Forward / TNA implícita — fijos a DIC 26 ── */
@@ -1602,7 +1624,7 @@ window.BANDS_FEED_READY=(function(){
       return 'rgb('+r+','+g+','+b+')';
     }
     KEYS.forEach(function(k,i){
-      var fut=futs[i], rem=rems[i], techo=techos[i];
+      var fut=futs[i], rem=rems[i], techo=techos[i], band=_fs.bandasVto[i];
       var t = tasas[i];
       var isMob=window.innerWidth<600, cp=isMob?'6px 8px':'8px 12px';
       var tr=document.createElement('tr');
@@ -1625,8 +1647,10 @@ window.BANDS_FEED_READY=(function(){
         col1='<td style="padding:'+cp+';text-align:right;color:var(--txt2);white-space:nowrap;">'+fmt$(rem)+'</td>';
         col2='<td style="padding:'+cp+';text-align:right;font-weight:700;color:'+spCol+';white-space:nowrap">'+
               (spPct!=null?(spVal>0?'+':'')+spPct+'%':'—')+'</td>';
-        col3='<td class="col-techo" style="padding:'+cp+';text-align:right;color:var(--txt2);white-space:nowrap">'+
-              (dist!=null?'+'+dist+'%':'—')+'</td>';
+        col3='<td class="col-techo" style="padding:'+cp+';text-align:right;color:var(--txt2);white-space:nowrap"'+
+              (band?' title="'+band.date+' · '+(band.official?'Oficial':'Proyectado')+'"':'')+'>'+
+              (dist!=null?(Number(dist)>=0?'+':'')+dist+'%':'—')+
+              (band?'<div style="font-size:10px;color:var(--txt3);line-height:1.2">'+fmt$(band.techo)+'</div>':'')+'</td>';
       } else {
         var fwdStr='—', tnaStr='—', temStr='—';
         if(t){
@@ -1639,9 +1663,12 @@ window.BANDS_FEED_READY=(function(){
         col2='<td style="padding:'+cp+';text-align:right;font-weight:700;color:'+(t?tnaColor(t.tna):'var(--txt3)')+';white-space:nowrap">'+tnaStr+'</td>';
         col3='<td style="padding:'+cp+';text-align:right;font-weight:700;color:'+(t?temColor(t.tem):'var(--txt3)')+';white-space:nowrap">'+temStr+'</td>';
       }
+      var exp=FUT_EXPIRY[k],days=expiryDays(exp,futLiveDate||FUT_CLOSE_DATE);
       var mesCell = '<td style="padding:'+cp+';color:var(--txt);font-weight:600;white-space:nowrap">'+k+(isFocused?' 🔍':'')+
         '<div style="font-weight:400;font-size:10px;color:var(--txt3);margin-top:1px">'+
-        (t?t.dias+' días · ':'')+(futLiveDate?(futLiveQuotes[k]?'Op. '+futTime(futLiveQuotes[k].fechaHora):'Ajuste '+FUT_CLOSE_DATE.slice(5)):'Vol. '+(FUT_CLOSE_VOLUME[k]==null?'—':FUT_CLOSE_VOLUME[k].toLocaleString('es-AR')))+
+        (exp?'Vto. '+exp.slice(8,10)+'/'+exp.slice(5,7)+(days!=null?' · '+days+'d':''):'Vto. sin dato')+
+        '</div><div style="font-weight:400;font-size:10px;color:var(--txt3);line-height:1.2">'+
+        (futLiveDate?(futLiveQuotes[k]?'Op. '+futTime(futLiveQuotes[k].fechaHora):'Ajuste '+FUT_CLOSE_DATE.slice(5)):'Vol. '+(FUT_CLOSE_VOLUME[k]==null?'—':FUT_CLOSE_VOLUME[k].toLocaleString('es-AR')))+
         '</div></td>';
       tr.innerHTML=
         mesCell+
@@ -2319,7 +2346,7 @@ window.BANDS_FEED_READY=(function(){
     var rows=real.concat(future).map(function(ym){
       var past=real.indexOf(ym)>=0,r=pc[ym],m=monthly[ym];
       return {month:ym,label:label(ym),real:past?actual[ym].value:null,median:past?null:fx[ym],
-        p:!past&&validP(r)&&Math.abs(r.median-fx[ym])<=1?r:null,ceiling:m&&Number.isFinite(m.techo)?m.techo:null,status:m?m.status:null,official:!!(m&&m.official===true)};
+        p:!past&&validP(r)&&Math.abs(r.median-fx[ym])<=1?r:null,ceiling:m&&Number.isFinite(m.techo)?m.techo:null,ceilingDate:m?m.date:null,status:m?m.status:null,official:!!(m&&m.official===true)};
     });
     var longTerm=cutoff?Object.keys(pc).filter(function(ym){return valid(ym)&&ym>=cutoff&&!Object.prototype.hasOwnProperty.call(fx,ym)&&validP(pc[ym]);}).sort().map(function(ym){return {label:label(ym),p:pc[ym]};}):[];
     return {rows:rows,nPast:real.length,longTerm:longTerm,cutoff:cutoff};
@@ -2329,7 +2356,11 @@ window.BANDS_FEED_READY=(function(){
     var model=remProjectionModel(BANDS,new Date()),rows=model.rows,nPast=model.nPast,labels=rows.map(function(r){return r.label;});
     function val(k){return rows.map(function(r){return r[k];});}
     function pct(k){return rows.map(function(r){return r.p?r.p[k]:null;});}
-    var p90=pct('p90'),p10=pct('p10'),p75=pct('p75'),p25=pct('p25'),med=val('median'),siopelReal=val('real'),fut=rows.map(function(r){return futSnapshot&&r.real==null?futSnapshot.contracts[futureMonthKey(r.month)]?.settlement??null:null;}),techo=val('ceiling');
+    var contracts=rows.map(function(r){return futSnapshot&&r.real==null?futSnapshot.contracts[futureMonthKey(r.month)]||null:null;});
+    var p90=pct('p90'),p10=pct('p10'),p75=pct('p75'),p25=pct('p25'),med=val('median'),siopelReal=val('real'),
+        fut=contracts.map(function(q){return q?q.settlement:null;}),
+        ceilingRefs=rows.map(function(r,i){return projectionCeiling(r,contracts[i],BANDS);}),
+        techo=ceilingRefs.map(function(b){return b.techo;});
     var meta=BANDS.remCurrentMeta||{},vintage=meta.id||null;
     function money(x){return '$'+x.toLocaleString('es-AR',{maximumFractionDigits:2});}
     function set(id,t){var el=document.getElementById(id);if(el)el.textContent=t;}
@@ -2344,7 +2375,7 @@ window.BANDS_FEED_READY=(function(){
     if(BANDS.stale)info.push('Copia local: sin verificación en línea');
     if(!model.cutoff||!vintage)info.push('Proyección no disponible');
     else if(!rows.some(function(r){return r.median!=null;}))info.push('Sin horizontes mensuales vigentes');
-    info.push('Techo a fin de mes; A3500/REM: promedio mensual; futuros: ajuste al vencimiento.');
+    info.push('Techo al vencimiento A3 donde hay futuro; fin de mes en los demás puntos. A3500/REM: promedio mensual.');
     set('remProjectionMeta',info.join(' · '));
     var long=document.getElementById('remLongTerm');
     if(long){long.style.display=model.longTerm.length?'block':'none';long.textContent=model.longTerm.length?'REM · Largo plazo (referencias independientes): '+model.longTerm.map(function(r){return r.label+' '+money(r.p.median)+' (P10 '+money(r.p.p10)+' · P25 '+money(r.p.p25)+' · P75 '+money(r.p.p75)+' · P90 '+money(r.p.p90)+(Number.isFinite(r.p.participants)?' · n='+r.p.participants:'')+')';}).join(' | '):'';}
@@ -2365,7 +2396,7 @@ window.BANDS_FEED_READY=(function(){
           {label:'Futuros A3 (ajuste)', data:fut, borderColor:'#3fb98f', borderWidth:2, pointRadius:5,
            pointBackgroundColor:'#3fb98f', pointBorderColor:'#3fb98f', fill:false, tension:.15, spanGaps:false},
           {label:'Techo BCRA', data:techo, borderColor:'rgba(245,195,107,.6)', borderWidth:1.5, borderDash:[6,3],
-           segment:{borderDash:function(ctx){var r=rows[ctx.p1DataIndex];return r&&r.official?[]:r&&r.status==='ESTIMADO TÉCNICO'?[2,3]:[6,3];}}, pointRadius:0, fill:false, tension:.15, spanGaps:false}
+           segment:{borderDash:function(ctx){var r=ceilingRefs[ctx.p1DataIndex];return r&&r.official?[]:r&&r.status==='ESTIMADO TÉCNICO'?[2,3]:[6,3];}}, pointRadius:0, fill:false, tension:.15, spanGaps:false}
         ].filter(function(d){ return remShowTecho || d.label!=='Techo BCRA'; })
       },
       options:{
@@ -2381,7 +2412,10 @@ window.BANDS_FEED_READY=(function(){
             },
             callbacks:{
               label:function(c){
-                var r=rows[c.dataIndex]; return c.dataset.label+(c.dataset.label==='Techo BCRA'&&r?' ('+r.status+')':'')+': '+money(c.raw)+(c.dataset.label==='REM (mediana)'&&r&&r.p&&Number.isFinite(r.p.participants)?' · n='+r.p.participants:'');
+                var r=rows[c.dataIndex],ref=ceilingRefs[c.dataIndex],contract=contracts[c.dataIndex];
+                return c.dataset.label+(c.dataset.label==='Techo BCRA'&&ref?' ('+(ref.expiry?'vto. A3':'fin mes')+' '+(ref.date||'')+' · '+ref.status+')':'')+
+                  (c.dataset.label==='Futuros A3 (ajuste)'&&contract?' (vto. '+contract.expiry+')':'')+
+                  ': '+money(c.raw)+(c.dataset.label==='REM (mediana)'&&r&&r.p&&Number.isFinite(r.p.participants)?' · n='+r.p.participants:'');
               }
             }
           }
@@ -2794,7 +2828,7 @@ window.BANDS_FEED_READY=(function(){
        no ver. */
     var _lpi=document.getElementById('legPromItem');
     if(_lpi) _lpi.style.display=showTechoSiopel?'flex':'none';
-    var _sw=document.getElementById('scenWrap'); if(_sw) _sw.style.display='none'; /* viejo, con datos hardcodeados desconectados de FUT_TECHO/FUT_REM -- mismo criterio que el grafico viejo, oculto */
+    var _sw=document.getElementById('scenWrap'); if(_sw) _sw.style.display='none'; /* viejo, con datos hardcodeados desconectados del feed de bandas y REM -- mismo criterio que el grafico viejo, oculto */
     if(!isP&&_scenOpen){_scenOpen=false;var _sp=document.getElementById('scenPanel');if(_sp)_sp.style.display='none';var _st=document.getElementById('scenToggle');if(_st)_st.textContent='▼ Ver tabla de escenarios';}
     refreshProvisorio();
   };

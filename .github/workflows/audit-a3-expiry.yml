@@ -1,0 +1,39 @@
+name: Auditar vencimientos y bandas A3
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'data/futuros-ultimo.json'
+      - 'scripts/sync_futuros_a3.py'
+      - 'tests/test_futuros_a3.py'
+      - 'tests/test_futuros_vencimientos.mjs'
+      - '.github/workflows/audit-a3-expiry.yml'
+  push:
+    branches: [feature/a3-vencimientos-2026-12-29]
+    paths: ['.github/workflows/audit-a3-expiry.yml']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s tests -p 'test_futuros_a3.py'
+      - name: Auditar catálogo oficial y snapshot sin modificar el histórico
+        run: |
+          python3 - <<'PY'
+          import json
+          from scripts.sync_futuros_a3 import pull_expiries, SNAPSHOT, EXPIRY_SOURCE
+          snap=json.loads(SNAPSHOT.read_text())
+          expiries=pull_expiries()
+          assert snap['expiry_source']==EXPIRY_SOURCE
+          assert all(expiries[k]==q['expiry'] for k,q in snap['contracts'].items()), 'El catálogo A3 no coincide con el snapshot'
+          print('Vencimientos validados:',len(snap['contracts']))
+          PY
+      - run: python3 scripts/sync_futuros_a3.py --dry-run
+      - name: Auditar cruce diario con el feed publicado de REM Tracker
+        run: |
+          curl --fail --silent --show-error --retry 2 --max-time 20 https://rem-tracker.vercel.app/data/bandas-bcra.json -o /tmp/rem-bandas.json
+          node tests/test_futuros_vencimientos.mjs /tmp/rem-bandas.json

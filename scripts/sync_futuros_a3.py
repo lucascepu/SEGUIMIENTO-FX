@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Sincroniza ajustes DLR de A3 CEM2. Nunca usa ticks para el histórico."""
 import argparse
-import calendar
 import datetime as dt
 import json
 import math
@@ -14,6 +13,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 BASE = "https://apicem.matbarofex.com.ar/api/v2/closing-prices"
+SYMBOLS = "https://apicem.matbarofex.com.ar/api/v2/symbols"
+EXPIRY_SOURCE = "A3 CEM2 /api/v2/symbols"
 TZ = ZoneInfo("America/Argentina/Buenos_Aires")
 MONTHS = "ENE FEB MAR ABR MAY JUN JUL AGO SEP OCT NOV DIC".split()
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,12 +32,54 @@ def key_month(key):
     month, year = key.split()
     return (2000 + int(year), MONTHS.index(month)+1)
 
-def expiry(key, holidays):
-    year, month = key_month(key)
-    day = dt.date(year, month, calendar.monthrange(year, month)[1])
-    while day.weekday() >= 5 or day.isoformat() in holidays:
-        day -= dt.timedelta(days=1)
-    return day.isoformat()
+def catalog_expiries(rows):
+    """Mapea solo futuros DLR canónicos (no opciones, spreads ni ruedas duplicadas)."""
+    result = {}
+    for row in rows:
+        key = contract_key(row.get("symbol"))
+        if not key or row.get("securityType") != "FUT" or row.get("product") != "DLR":
+            continue
+        value = row.get("maturityDate")
+        if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+            raise ValueError(f"Vencimiento A3 inválido: {key}")
+        dt.date.fromisoformat(value)
+        # El mes del símbolo identifica el contrato, no obliga a que el vencimiento
+        # caiga en ese mismo mes (A3 puede modificar la fecha).
+        if key in result and result[key] != value:
+            raise ValueError(f"Vencimientos A3 contradictorios: {key}")
+        result[key] = value
+    return result
+
+def pull_expiries():
+    """Catálogo oficial paginado; falla sin sustituir por un calendario estimado."""
+    all_rows = []
+    for page in range(1, 31):
+        params = {"product": "DLR", "pageNum": page, "pageSize": 500}
+        req = urllib.request.Request(SYMBOLS+"?"+urllib.parse.urlencode(params),
+            headers={"Accept":"application/json", "User-Agent":"Seguimiento-FX-A3-CEM2/1.0"})
+        with urllib.request.urlopen(req, timeout=30) as response:
+            obj = json.load(response)
+        rows = obj.get("data")
+        total = obj.get("totalEntries")
+        if not isinstance(rows, list) or type(total) is not int or total < 1 or obj.get("page") != page:
+            raise ValueError("Catálogo A3 inválido")
+        all_rows.extend(rows)
+        if len(all_rows) == total:
+            break
+        if not rows or len(all_rows) > total:
+            raise ValueError("Paginación de catálogo A3 inconsistente")
+    else:
+        raise ValueError("Límite de paginación del catálogo A3 alcanzado")
+    expiries = catalog_expiries(all_rows)
+    if not expiries:
+        raise ValueError("Catálogo A3 sin futuros DLR")
+    return expiries
+
+def official_expiry(key, expiries):
+    value = expiries.get(key)
+    if value is None:
+        raise ValueError(f"Vencimiento oficial A3 no disponible: {key}")
+    return value
 
 def chunks(start, end):
     current = start
@@ -85,7 +128,7 @@ def pull(start, end):
             raise ValueError("Límite de paginación alcanzado")
     return daily
 
-def reconcile(history, daily, holidays):
+def reconcile(history, daily, expiries):
     old_dates = history["dates"]
     if old_dates != sorted(set(old_dates)):
         raise ValueError("Fechas históricas desordenadas o duplicadas")
@@ -126,13 +169,17 @@ def reconcile(history, daily, holidays):
         if previous_dates:
             prev = previous_dates[-1]
             i = all_dates.index(prev)
-            expected = {k for k in all_keys if result[k][i] is not None and expiry(k, holidays) >= latest}
+            expected = {k for k in all_keys if result[k][i] is not None and
+                        official_expiry(k, expiries) >= latest}
             missing = expected - set(current)
             if missing:
                 raise ValueError("Última rueda incompleta: " + ", ".join(sorted(missing)))
-        snapshot = {"date":latest,"source":"A3 Mercados · CEM2","kind":"settlement","contracts":{
-            k: {**current[k],"expiry":expiry(k,holidays)} for k in sorted(current,key=key_month)
+        snapshot = {"date":latest,"source":"A3 Mercados · CEM2","kind":"settlement",
+                    "expiry_source":EXPIRY_SOURCE,"contracts":{
+            k: {**current[k],"expiry":official_expiry(k,expiries)} for k in sorted(current,key=key_month)
         }}
+        if any(q["expiry"] < latest for q in snapshot["contracts"].values()):
+            raise ValueError("Fecha de ajuste posterior al vencimiento oficial")
     return result, snapshot, {"additions":additions,"new_dates":len(set(all_dates)-set(old_dates)),
         "conflicts_preserved":len(conflicts),"skipped_partial":skipped,"latest":latest,
         "contracts":len(snapshot["contracts"]) if snapshot else 0}
@@ -161,7 +208,10 @@ def main():
     if start > end or (end-start).days > 180 or end > now.date():
         raise ValueError("Rango fuera de límites")
     daily=pull(start,end)
-    result,snapshot,summary=reconcile(history,daily,holidays)
+    expiries=pull_expiries()
+    result,snapshot,summary=reconcile(history,daily,expiries)
+    if snapshot:
+        print("Vencimientos oficiales", json.dumps({k:q["expiry"] for k,q in snapshot["contracts"].items()},ensure_ascii=False))
     print("CEM2",json.dumps(summary,ensure_ascii=False))
     if not daily:
         print("Sin ajustes publicados en el rango; sin cambios.")
