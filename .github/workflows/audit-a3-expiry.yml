@@ -1,0 +1,28 @@
+name: Auditoría vencimientos A3
+on:
+  push:
+    branches: [feature/a3-vencimientos-2026-12-29]
+    paths: ['.github/workflows/audit-a3-expiry.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Consultar catálogo oficial
+        run: |
+          python3 - <<'PY'
+          import urllib.request,urllib.parse,json
+          url="https://apicem.matbarofex.com.ar/api/v2/symbols"
+          for params in [{"product":"DLR","pageNum":1,"pageSize":500},{"product":"DLR","pageNum":1,"pageSize":500,"from":"2026-11-01","to":"2028-01-31"}]:
+              q=url+"?"+urllib.parse.urlencode(params)
+              obj=json.load(urllib.request.urlopen(q,timeout=20))
+              print("QUERY",params,"total",obj["totalEntries"],"len",len(obj["data"]),"page",obj["page"])
+              print("FUTURES",json.dumps([r for r in obj["data"] if r.get("securityType")=="FUT" and len(r.get("symbol",""))==9]))
+              if obj["totalEntries"]>500:
+                  params["pageNum"]=2
+                  obj=json.load(urllib.request.urlopen(url+"?"+urllib.parse.urlencode(params),timeout=20))
+                  print("PAGE2",obj["totalEntries"],obj["page"],json.dumps([r for r in obj["data"] if r.get("securityType")=="FUT" and len(r.get("symbol",""))==9]))
+          
+          PY
